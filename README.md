@@ -14,7 +14,7 @@ Click any line below the video to jump straight there. Personal, local study too
 ![Real subdrop study player on a CC BY AI researcher interview with bilingual subtitles](docs/readme-hero.gif)
 <sub>Video: Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away — Palisade Research, CC BY (YouTube). Not affiliated.</sub>
 
-- 🎤 **15-minute graduation speech: 188 out of 188 lines translated. Missing: 0.** *(~`80 s` · NASA `26/26` in `ko`, `ja`, `es` in `18–20 s` each)*
+- 🎤 **15-minute English speech: 188 out of 188 lines translated. Missing: 0.** *(about 80 s with Claude)*
 - 🧠 **0 AI inside the app. Your own Claude (or GPT) does the thinking.**
 - 🏠 **All on your computer. API keys stored: 0.**
 
@@ -123,7 +123,6 @@ No built-in motion engine. For own or CC/public-domain footage, ask your Claude 
 | --- | --- | --- |
 | 15-min English speech (text log) | **`188/188` lines**, `0` missing | ~**`80 s`** with Claude Sonnet |
 | NASA multi-language (`ko`/`ja`/`es`) | All **`26/26` (`100%`)** | `20.2 s` · `19.1 s` · `18.0 s` |
-| Codex (GPT) MCP check | *account catalog blocked* | TOML accepted; `codex-cli 0.142.5` returned `model_not_in_accessible_catalog` |
 | Cold start (`bench.mjs`) | **`151 ms`** | Apple M5 Pro |
 | Local Whisper (`mlx-whisper`*) | **`39.6 s`** STT | NASA `01:07`, captions missing only |
 | Live shadowing | **`100%` (`11/11` words)** | Temp recording deleted right after |

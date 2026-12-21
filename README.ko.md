@@ -14,7 +14,7 @@
 ![실제 CC BY AI 연구자 인터뷰에 한국어·영어 두 줄 자막을 달아 재생한 subdrop 화면](docs/readme-hero.gif)
 <sub>Video: Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away — Palisade Research, CC BY (YouTube). Not affiliated.</sub>
 
-- 🎤 **15분짜리 졸업 연설, 188줄 중 188줄 번역. 빠진 줄 0.** *(약 `80초` · NASA `26/26`줄 `ko`·`ja`·`es` 각 `18~20초`)*
+- 🎤 **15분짜리 영어 연설, 188줄 중 188줄 번역. 빠진 줄 0.** *(Claude로 약 80초)*
 - 🧠 **앱 안에 AI 0개. 머리는 내 Claude(또는 GPT)가 씁니다.**
 - 🏠 **전부 내 컴퓨터에서. API 키 저장 0.**
 
@@ -129,7 +129,6 @@ translate this video into <language>: 'https://www.youtube.com/watch?v=4dbeEN12S
 | --- | --- | --- |
 | 15분 영어 연설 (텍스트 기록) | **`188/188`줄**, 누락 `0` | Claude Sonnet 약 **`80초`** |
 | NASA 다국어 (`ko`/`ja`/`es`) | 모두 **`26/26` (`100%`)** | `20.2초` · `19.1초` · `18.0초` |
-| Codex (GPT) MCP 점검 | *계정 카탈로그 차단* | TOML 설정 통과; `codex-cli 0.142.5` 계정 응답 `model_not_in_accessible_catalog` |
 | 첫 실행 속도 (`bench.mjs`) | **`151 ms`** | Apple M5 Pro |
 | 로컬 Whisper (`mlx-whisper`*) | STT **`39.6초`** | NASA `01:07`, 자막 없을 때만 사용 |
 | 라이브 쉐도잉 | **`100%` (`11/11` 단어)** | 비교 직후 녹음 삭제 |
