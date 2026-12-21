@@ -516,6 +516,9 @@ export async function answerProjectQuestion({ question, meta, cues = [], provide
   if (!q) return { answer: isEnUi ? 'Please enter a question.' : '질문을 입력해 주세요.', citations: [], inTranscript: false };
 
   const tokens = q.toLowerCase().split(/[\s?,!.]+/).filter((t) => t.length >= 2);
+  const fullScript = cues.map((c) => `[${formatTs(c.start)}] ${isEnUi ? `${c.en || ''} (${c.ko || ''})` : `${c.ko || ''} (${c.en || ''})`}`).join('\n');
+  const isShortVideo = fullScript.length <= 12000;
+
   const scored = cues
     .map((c, idx) => {
       const hay = `${c.ko || ''} ${c.en || ''}`.toLowerCase();
@@ -524,11 +527,21 @@ export async function answerProjectQuestion({ question, meta, cues = [], provide
     })
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 4);
+    .slice(0, 8);
+
+  // Expand each hit to ±2 neighboring cues so split sentences ("from now" + "to 2028.") stay intact (B2)
+  const expandedIdx = new Set();
+  for (const hit of scored) {
+    for (let k = Math.max(0, hit.idx - 2); k <= Math.min(cues.length - 1, hit.idx + 2); k++) {
+      expandedIdx.add(k);
+    }
+  }
+  const mergedCues = [...expandedIdx].sort((a, b) => a - b).map((idx) => ({ c: cues[idx], idx }));
 
   const resolved = await resolveEffectiveAiConfig({ providerOverride, task: 'qa' });
   if (resolved.provider === 'mock') {
-    if (!scored.length) {
+    const pool = mergedCues.length ? mergedCues : (isShortVideo ? cues.map((c, idx) => ({ c, idx })) : []);
+    if (!pool.length) {
       return {
         answer: isEnUi
           ? 'This topic is not mentioned in the video.'
@@ -537,7 +550,7 @@ export async function answerProjectQuestion({ question, meta, cues = [], provide
         inTranscript: false,
       };
     }
-    const citations = scored.map((s) => ({
+    const citations = (scored.length ? mergedCues.slice(0, 4) : pool.slice(0, 4)).map((s) => ({
       start: Number(s.c.start || 0),
       end: Number(s.c.end || 0),
       ko: cleanParaLine(s.c.ko, s.c.en, 'ko'),
@@ -553,47 +566,66 @@ export async function answerProjectQuestion({ question, meta, cues = [], provide
     };
   }
 
-  const contextScript = scored.length
-    ? scored.map((s) => (isEnUi
-        ? `[${formatTs(s.c.start)}] ${s.c.en || s.c.ko}`
-        : `[${formatTs(s.c.start)}] ${s.c.ko} (${s.c.en})`)).join('\n')
-    : buildTimelineSampleScript(cues, 12000);
+  const contextScript = isShortVideo
+    ? fullScript
+    : mergedCues.length
+      ? mergedCues.map((s) => (isEnUi
+          ? `[${formatTs(s.c.start)}] ${s.c.en || ''} (${s.c.ko || ''})`
+          : `[${formatTs(s.c.start)}] ${s.c.ko || ''} (${s.c.en || ''})`)).join('\n')
+      : buildTimelineSampleScript(cues, 14000);
 
-  const prompt = isEnUi
-    ? `Answer the question strictly from the transcript excerpt of "${meta?.title || ''}".
+  const buildPrompt = (ctx) => isEnUi
+    ? `Answer the question strictly from the transcript of "${meta?.title || ''}".
 Write your answer strictly in English.
 If the answer is not in the transcript, reply strictly with: NOT_IN_TRANSCRIPT
 Otherwise cite timestamps like [01:23] in 2-4 clear English sentences.
 
 Question: ${q}
 Transcript:
-${contextScript}`
+${ctx}`
     : `"${meta?.title || ''}" 영상 대본만을 근거로 질문에 답하세요.
 대본에 없는 내용이면 정확히 NOT_IN_TRANSCRIPT 라고만 답하세요.
 답변은 2~4문장으로 자연스러운 한국어로 작성하고 [01:23] 형식 타임스탬프를 붙이세요.
 
 질문: ${q}
 대본:
-${contextScript}`;
+${ctx}`;
 
-  const out = String(await generateWithProvider({ prompt, task: 'qa', providerOverride, timeoutMs: 60000 })).trim();
-  if (/NOT_IN_TRANSCRIPT/.test(out)) {
+  let raw = await generateWithProvider({ prompt: buildPrompt(contextScript), task: 'qa', providerOverride, timeoutMs: 60000 });
+  let text = String(raw || '').trim();
+  // Second pass with full timeline sample before accepting NOT_IN_TRANSCRIPT on long videos (B2)
+  if (!isShortVideo && /^NOT_IN_TRANSCRIPT$/i.test(text)) {
+    raw = await generateWithProvider({ prompt: buildPrompt(buildTimelineSampleScript(cues, 14000)), task: 'qa', providerOverride, timeoutMs: 60000 });
+    text = String(raw || '').trim();
+  }
+  if (/^NOT_IN_TRANSCRIPT$/i.test(text)) {
     return {
-      answer: isEnUi ? 'This topic is not mentioned in the video.' : '영상에 없는 내용이에요.',
+      answer: isEnUi ? 'This topic is not mentioned in the video.' : '영상에 없는 내용이에요. 대본에서 관련 내용을 찾지 못했어요.',
       citations: [],
       inTranscript: false,
     };
   }
-  return {
-    answer: out,
-    citations: scored.map((s) => ({
-      start: Number(s.c.start || 0),
-      end: Number(s.c.end || 0),
-      ko: cleanParaLine(s.c.ko, s.c.en, 'ko'),
-      en: cleanParaLine(s.c.en, '', 'en'),
-    })),
-    inTranscript: true,
-  };
+  // Attach citations from timestamps referenced in answer + top matched cues
+  const refSecs = [...text.matchAll(/\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]/g)].map((m) =>
+    m[3] ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number(m[1]) * 60 + Number(m[2])
+  );
+  const citedIdx = new Set();
+  for (const sec of refSecs) {
+    let best = -1; let bestD = Infinity;
+    for (let i = 0; i < cues.length; i++) {
+      const d = Math.abs(Number(cues[i].start || 0) - sec);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best >= 0 && bestD <= 15) citedIdx.add(best);
+  }
+  for (const s of scored.slice(0, 3)) citedIdx.add(s.idx);
+  const citations = [...citedIdx].sort((a, b) => a - b).slice(0, 5).map((idx) => ({
+    start: Number(cues[idx].start || 0),
+    end: Number(cues[idx].end || 0),
+    ko: cleanParaLine(cues[idx].ko, cues[idx].en, 'ko'),
+    en: cleanParaLine(cues[idx].en, '', 'en'),
+  }));
+  return { answer: text, citations, inTranscript: true };
 }
 
 export function formatReaderMarkdown({ project, doc, cues = [], uiLang = 'ko' }) {

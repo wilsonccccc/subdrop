@@ -143,7 +143,14 @@ export function saveStoredAiConfig(patch = {}, dataDir) {
     }
     if (patch.stt.baseUrl !== undefined) {
       const bu = String(patch.stt.baseUrl || '').trim();
-      current.stt.baseUrl = bu ? validateAiBaseUrl(bu) : '';
+      const prevSttBase = String(current.stt.baseUrl || '').replace(/\/+$/, '');
+      const nextSttBase = (bu ? validateAiBaseUrl(bu) : '').replace(/\/+$/, '');
+      current.stt.baseUrl = nextSttBase;
+      const rawNewSttKey = patch.stt.apiKey !== undefined ? String(patch.stt.apiKey || '').trim() : '';
+      const suppliedRealSttKey = rawNewSttKey && !rawNewSttKey.includes('••••');
+      if (nextSttBase !== prevSttBase && !suppliedRealSttKey) {
+        delete current.stt.apiKey;
+      }
     }
     if (patch.stt.apiKey !== undefined) {
       const key = String(patch.stt.apiKey || '').trim();

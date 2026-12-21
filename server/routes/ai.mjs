@@ -69,7 +69,10 @@ export function createAiRouter() {
 
   router.get('/doctor', async (req, res) => {
     const lang = String(req.query.lang || 'en').startsWith('ko') ? 'ko' : 'en';
-    res.json(await runDoctorChecks(undefined, { lang }));
+    const report = await runDoctorChecks(undefined, { lang });
+    // Never leak host absolute paths via HTTP (VERIFY_A4 minor)
+    const { dataDir: _omitted, ...publicReport } = report;
+    res.json({ ...publicReport, dataDir: '~/.subdrop' });
   });
 
   return router;

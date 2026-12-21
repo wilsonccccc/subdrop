@@ -21,11 +21,11 @@ export const ADAPTERS = {
 export const PROVIDER_IDS = Object.keys(ADAPTERS);
 
 export const STT_BACKENDS = [
-  { id: 'auto', name: 'Auto (mlx-whisper / faster-whisper)', isLocal: true },
-  { id: 'mlx', name: 'mlx-whisper (Apple Silicon)', isLocal: true },
-  { id: 'faster-whisper', name: 'faster-whisper (CPU / Linux / Windows)', isLocal: true },
-  { id: 'whisper-cpp', name: 'whisper.cpp (env WHISPER_CPP_BIN)', isLocal: true },
-  { id: 'openai-stt', name: 'OpenAI-compatible STT', isLocal: false },
+  { id: 'auto', name: 'Auto (mlx-whisper / faster-whisper)', nameKo: '자동 (mlx-whisper / faster-whisper)', isLocal: true },
+  { id: 'mlx', name: 'mlx-whisper (Apple Silicon)', nameKo: 'mlx-whisper (Apple Silicon)', isLocal: true },
+  { id: 'faster-whisper', name: 'faster-whisper (CPU / Linux / Windows)', nameKo: 'faster-whisper (CPU / Linux / Windows)', isLocal: true },
+  { id: 'whisper-cpp', name: 'whisper.cpp (env WHISPER_CPP_BIN)', nameKo: 'whisper.cpp (환경변수 WHISPER_CPP_BIN)', isLocal: true },
+  { id: 'openai-stt', name: 'OpenAI-compatible STT', nameKo: 'OpenAI 호환 STT', isLocal: false },
 ];
 
 function cleanEnvApiKey(id, val) {
@@ -163,11 +163,16 @@ export function getEffectiveSttConfig(dataDir) {
   const stored = loadStoredAiConfig(dataDir);
   const cfg = getServerConfig();
   const envMock = String(process.env.WHISPER_PROVIDER || '').toLowerCase() === 'mock';
+  const defaultSttBase = 'https://api.openai.com/v1';
+  const envSttBase = String(process.env.OPENAI_STT_BASE_URL || '').replace(/\/+$/, '');
+  const storedSttBase = String(stored.stt?.baseUrl || '').replace(/\/+$/, '');
+  const effectiveBase = (storedSttBase || envSttBase || defaultSttBase).replace(/\/+$/, '');
+  const allowEnvSttKey = !storedSttBase || storedSttBase === defaultSttBase || (envSttBase && storedSttBase === envSttBase);
   return {
     provider: envMock ? 'mock' : stored.stt?.provider || process.env.WHISPER_PROVIDER || cfg.whisperProvider || 'auto',
-    model: stored.stt?.model || process.env.WHISPER_MODEL || cfg.whisperModel || 'mlx-community/whisper-base-mlx',
-    baseUrl: stored.stt?.baseUrl || process.env.OPENAI_STT_BASE_URL || 'https://api.openai.com/v1',
-    apiKey: stored.stt?.apiKey || process.env.OPENAI_STT_API_KEY || process.env.OPENAI_API_KEY || '',
+    model: stored.stt?.model || process.env.WHISPER_MODEL || cfg.whisperModel,
+    baseUrl: effectiveBase,
+    apiKey: stored.stt?.apiKey || (allowEnvSttKey ? (process.env.OPENAI_STT_API_KEY || process.env.OPENAI_API_KEY || '') : ''),
     // Executable & GGML model paths come strictly from env/CLI, never from HTTP or stored config (VERIFY A1).
     whisperCppBin: cfg.whisperCppBin,
     whisperCppModelConfigured: Boolean(cfg.whisperCppModel),

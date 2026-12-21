@@ -13,11 +13,12 @@ import { pickBestSubtitleTrack, parseYoutubeJson3ToSentences, parseVttToSentence
 import { enforceTwoLineLayout, ensureKoreanSentencePunctuation, formatDurationHms, isDanglingCueEnding, normalizeAndAuditCues } from '../server/engine/quality.mjs';
 import { buildReaderDocument, ensureChapterFullCoverage } from '../server/engine/documents.mjs';
 import { auditAndFixMotionScenes, buildDeterministicMotionPlan } from '../server/engine/motion-plan.mjs';
-import { buildCaptionConcatManifest } from '../server/engine/motion-export.mjs';
+import { buildCaptionConcatManifest, computeVerticalStackLayout } from '../server/engine/motion-export.mjs';
 import { formatReaderMarkdown } from '../server/engine/documents.mjs';
 import { buildSourceAttribution } from '../server/engine/study.mjs';
 import { renderMotionStageHtml, MOTION_TEMPLATES } from '../packages/core/src/motion-stage.mjs';
 import { runMcpSetup } from '../server/engine/setup.mjs';
+import { saveStoredAiConfig, loadStoredAiConfig } from '../server/engine/providers/secrets.mjs';
 
 before(() => {
   // Ensure fresh-clone tests never fail due to missing build artifacts (VERIFY N4)
@@ -220,17 +221,23 @@ test('R2 + R3 MG content auditor, strict numeric evidence, Korean NASA plan, ffc
   assert.ok(audited.scenes.every((s) => s.type !== 'timeline' && s.type !== 'line_compare'));
   assert.ok(audited.scenes.every((s) => Array.isArray(s.evidenceCueIds) && s.evidenceCueIds.length >= 1));
 
-  // Verify NASA Korean plan: 6 Korean scenes, 5 distinct types, literal Phase 1 cue evidence, ZERO fake bars
+  // Verify NASA Korean plan: 6 Korean scenes, >=4 distinct types, literal 2028 cue evidence (no ordinal, no fake bar, verbatim quote)
   const nasaMeta = JSON.parse(fs.readFileSync(path.resolve('fixtures/seed_orbital/meta.json'), 'utf8'));
   const nasaSubs = JSON.parse(fs.readFileSync(path.resolve('fixtures/seed_orbital/자막.json'), 'utf8'));
   const nasaKo = buildDeterministicMotionPlan({ meta: nasaMeta, cues: nasaSubs.cues, lang: 'ko' });
   assert.equal(nasaKo.length, 6);
   assert.ok(new Set(nasaKo.map((s) => s.type)).size >= 4);
   assert.ok(nasaKo.every((s) => s.type !== 'bar_compare' && s.type !== 'line_compare'));
-  const phaseScene = nasaKo.find((s) => s.type === 'number');
-  assert.equal(phaseScene?.value, 1);
-  assert.equal(phaseScene?.numericEvidence?.[0]?.value, 1);
-  assert.ok(Number.isInteger(phaseScene?.numericEvidence?.[0]?.cueId));
+  const yearScene = nasaKo.find((s) => s.type === 'number');
+  assert.equal(yearScene?.value, 2028);
+  assert.equal(yearScene?.barPct, undefined, '2028 year card must not render arbitrary progress bar');
+  assert.equal(yearScene?.numericEvidence?.[0]?.value, 2028);
+  assert.ok(nasaSubs.cues[yearScene.numericEvidence[0].cueId]?.en?.includes('2028'));
+  const yearHtml = renderMotionStageHtml([yearScene], yearScene.start + 1.5, { aspect: '16:9', lang: 'ko' });
+  assert.ok(yearHtml.includes('2028년') && !yearHtml.includes('2,028'), 'year card must format as 2028년 without comma');
+  const quoteScene = nasaKo.find((s) => s.type === 'quote');
+  assert.equal(quoteScene?.isVerbatim, true);
+  assert.equal(quoteScene?.author, 'NASA');
   assert.ok(/[\uac00-\ud7af]/.test(nasaKo[0].title));
 
   // Confirm Pretendard sentence-case kicker (no "MISSION FOCUS", no counter, no progress bar)
@@ -279,5 +286,87 @@ test('A4 + A8: CLI --version matches package.json; setup --dry-run creates zero 
     assert.ok(w2.results.some((r) => r.id === 'claude-code' && r.action === 'unchanged'));
   } finally {
     fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
+});
+
+test('R5 guards: ordinal rejection, source-only ±60s evidence, quote attribution strip, 9:16 stack, setup scope/client, STT key clear', () => {
+  // 1. Ordinal "1단계" / "Phase 1" must never be a key-number card
+  const ordAudit = auditAndFixMotionScenes(
+    [
+      { type: 'number', start: 25, end: 31, value: 1, suffix: '단계', label: 'Phase 1' },
+      { type: 'number', start: 25, end: 31, value: 1, suffix: '', label: 'Phase 1 goal' },
+    ],
+    [{ start: 25, end: 30, en: 'Phase 1 is getting to the moon.', ko: '1단계는 달에 가는 겁니다.' }],
+    { duration: 60, lang: 'ko' },
+  );
+  assert.equal(ordAudit.scenes.length, 0);
+  assert.equal(ordAudit.rejected.filter((r) => r.reason.startsWith('ordinal_not_metric')).length, 2);
+
+  // 2. Source-only ±60s numeric evidence picks closest source cue (cue 312 at 1315s, NOT cue 103 at 408s!)
+  const longCues = Array.from({ length: 340 }, (_, i) => ({
+    start: i * 4.2,
+    end: i * 4.2 + 4.0,
+    en: i === 103 ? 'He practiced for 100 hours straight.' : i === 312 ? 'Scaling this up by 100x changes everything.' : 'Normal speech line.',
+    ko: i === 103 ? '100시간 연습했습니다.' : i === 312 ? '100배 규모로 키우면 달라집니다.' : '일반 대사입니다.',
+  }));
+  const evAudit = auditAndFixMotionScenes(
+    [{ type: 'number', start: 1310, end: 1318, value: 100, suffix: '배', label: '확장 규모' }],
+    longCues,
+    { duration: 1500, lang: 'ko' },
+  );
+  assert.equal(evAudit.scenes.length, 1);
+  assert.equal(evAudit.scenes[0].numericEvidence[0].cueId, 312, 'must bind to cue 312 within ±60s, never cue 103');
+  assert.equal(evAudit.scenes[0].barPct, undefined);
+
+  // 3. Non-verbatim quote strips real-person author and renders as Key point / 요지 without quotation marks
+  const qAudit = auditAndFixMotionScenes(
+    [{ type: 'quote', start: 10, end: 16, text: '완전히 다른 요약 문장입니다.', isVerbatim: true, author: 'NASA' }],
+    [{ start: 10, end: 16, en: 'We launch our landers and rovers.', ko: '우리는 착륙선과 로버를 발사합니다.' }],
+    { duration: 60, lang: 'ko' },
+  );
+  assert.equal(qAudit.scenes[0].isVerbatim, false);
+  assert.equal(qAudit.scenes[0].author, '');
+  const qHtml = renderMotionStageHtml(qAudit.scenes, 12, { aspect: '16:9', lang: 'ko' });
+  assert.ok(qHtml.includes('요지'));
+  assert.ok(!qHtml.includes('NASA'));
+  assert.ok(!qHtml.includes('sdm-qmark'));
+
+  // 4. 9:16 stacked layout invariants for 16:9 and 4:3 sources (no overlap, no dead band)
+  for (const [w, h] of [[1280, 720], [1024, 768]]) {
+    const lay = computeVerticalStackLayout(w, h);
+    assert.ok(lay.cardMaxBottom + 16 <= lay.videoTop, `${w}x${h}: card bottom ${lay.cardMaxBottom} must stay >=16px above videoTop ${lay.videoTop}`);
+    assert.ok(lay.captionTop - lay.videoBottom <= 24, `${w}x${h}: captionTop ${lay.captionTop} must sit <=24px below videoBottom ${lay.videoBottom}`);
+    assert.ok(lay.captionTop >= lay.videoBottom + 8, `${w}x${h}: caption must not overlap video`);
+  }
+
+  // 5. setup --client and --scope project
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r5-home-'));
+  const tmpProj = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r5-proj-'));
+  const prevCwd = process.cwd();
+  try {
+    const onlyCursor = runMcpSetup({ homeDir: tmpHome, only: ['cursor'], dryRun: false });
+    assert.equal(onlyCursor.results.length, 1);
+    assert.equal(onlyCursor.results[0].id, 'cursor');
+    assert.equal(fs.existsSync(path.join(tmpHome, '.claude.json')), false);
+
+    process.chdir(tmpProj);
+    const scoped = runMcpSetup({ homeDir: tmpHome, scope: 'project', dryRun: false, projectDir: tmpProj });
+    assert.ok(scoped.results.some((r) => r.id === 'claude-code' && r.action === 'written'));
+    assert.equal(fs.existsSync(path.join(tmpProj, '.mcp.json')), true);
+  } finally {
+    process.chdir(prevCwd);
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+    fs.rmSync(tmpProj, { recursive: true, force: true });
+  }
+
+  // 6. Changing stt.baseUrl clears stored stt.apiKey immediately
+  const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r5-stt-'));
+  try {
+    saveStoredAiConfig({ stt: { provider: 'openai-stt', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-stt-secret-123456' } }, tmpData);
+    assert.equal(loadStoredAiConfig(tmpData).stt.apiKey, 'sk-stt-secret-123456');
+    saveStoredAiConfig({ stt: { baseUrl: 'https://example.invalid/v1' } }, tmpData);
+    assert.equal(Boolean(loadStoredAiConfig(tmpData).stt.apiKey), false);
+  } finally {
+    fs.rmSync(tmpData, { recursive: true, force: true });
   }
 });

@@ -17,8 +17,16 @@ function withExportBrowserLock(fn) {
   return next;
 }
 
+function resolveAssetsDir() {
+  const candidates = [
+    path.join(APP_ROOT, 'dist', 'assets'),
+    path.join(APP_ROOT, 'public', 'assets'),
+  ];
+  return candidates.find((d) => fs.existsSync(path.join(d, 'pretendard-var.woff2'))) || candidates[0];
+}
+
 function buildRenderPageHtml({ aspect, width, height }) {
-  const assetsDir = path.join(APP_ROOT, 'public', 'assets');
+  const assetsDir = resolveAssetsDir();
   const pretUrl = pathToFileURL(path.join(assetsDir, 'pretendard-var.woff2')).href;
   const jbm700 = pathToFileURL(path.join(assetsDir, 'jbm-700.woff2')).href;
   const jbm800 = pathToFileURL(path.join(assetsDir, 'jbm-800.woff2')).href;
@@ -41,15 +49,15 @@ function buildRenderPageHtml({ aspect, width, height }) {
 }
 
 function buildCaptionBandHtml({ aspect, width, bandHeight }) {
-  const assetsDir = path.join(APP_ROOT, 'public', 'assets');
+  const assetsDir = resolveAssetsDir();
   const pretUrl = pathToFileURL(path.join(assetsDir, 'pretendard-var.woff2')).href;
   const isV = aspect === '9:16';
-  const bottomPx = isV ? Math.round(bandHeight * 0.34) : Math.round(bandHeight * 0.2);
+  const wrapPos = isV ? 'top:0' : `bottom:${Math.round(bandHeight * 0.2)}px`;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
     @font-face{font-family:Pretendard;src:url("${pretUrl}") format("woff2");font-weight:45 920}
     html,body{margin:0;padding:0;width:${width}px;height:${bandHeight}px;background:transparent;overflow:hidden;font-family:Pretendard,-apple-system,sans-serif}
     #band{position:relative;width:${width}px;height:${bandHeight}px;container-type:inline-size}
-    .cap-wrap{position:absolute;left:3.5%;right:3.5%;bottom:${bottomPx}px;text-align:center}
+    .cap-wrap{position:absolute;left:3.5%;right:3.5%;${wrapPos};text-align:center}
     .sdm-cap-box{display:inline-flex;flex-direction:column;align-items:center;gap:0.18em;background:rgba(12,11,16,0.86);border:1px solid rgba(255,255,255,0.14);border-radius:${isV ? '2.4cqw' : '1.05cqw'};padding:${isV ? '1.7cqw 2.8cqw' : '0.75cqw 1.8cqw'};max-width:97%;overflow:hidden}
     .sdm-cap-ko{font-weight:700;line-height:1.28;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:${isV ? '88cqw' : '90cqw'};font-size:${isV ? 'min(3.9cqw,calc(84cqw / max(10,var(--ko-len,18) * 0.92)))' : 'min(2.3cqw,calc(86cqw / max(10,var(--ko-len,18) * 0.85)))'}}
     .sdm-cap-en{font-weight:500;line-height:1.26;color:#E2DFDB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:${isV ? '88cqw' : '90cqw'};font-size:${isV ? 'min(2.65cqw,calc(84cqw / max(14,var(--en-len,36) * 0.58)))' : 'min(1.55cqw,calc(86cqw / max(14,var(--en-len,36) * 0.52)))'}}
@@ -94,19 +102,64 @@ function runFfmpeg(args, { signal, ffmpegBin = 'ffmpeg' } = {}) {
   });
 }
 
-function probeDuration(ffprobeBin, videoPath) {
+function probeMediaInfo(ffprobeBin, videoPath) {
   return new Promise((resolve) => {
     const child = spawn(ffprobeBin, [
-      '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', '--', videoPath,
+      '-v', 'error', '-select_streams', 'v:0',
+      '-show_entries', 'stream=width,height',
+      '-show_entries', 'format=duration',
+      '-of', 'json', '--', videoPath,
     ], { stdio: ['ignore', 'pipe', 'ignore'] });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.on('close', () => {
-      const n = Number(out.trim());
-      resolve(Number.isFinite(n) && n > 0 ? n : 60);
+      try {
+        const parsed = JSON.parse(out || '{}');
+        const st = parsed.streams?.[0] || {};
+        const dur = Number(parsed.format?.duration);
+        resolve({
+          duration: Number.isFinite(dur) && dur > 0 ? dur : 60,
+          width: Number(st.width) || 1280,
+          height: Number(st.height) || 720,
+        });
+      } catch {
+        resolve({ duration: 60, width: 1280, height: 720 });
+      }
     });
-    child.on('error', () => resolve(60));
+    child.on('error', () => resolve({ duration: 60, width: 1280, height: 720 }));
   });
+}
+
+function probeDuration(ffprobeBin, videoPath) {
+  return probeMediaInfo(ffprobeBin, videoPath).then((m) => m.duration);
+}
+
+/**
+ * Pure R5 vertical 9:16 stack geometry (1080x1920):
+ * - Card: top 160px (8.33%), max height 691px (36%) -> bottom <= 851px
+ * - Video: top 875px (24px clear gap below card!)
+ * - Caption band: directly below video at videoBottom + 16px (zero dead band!)
+ * - Attribution: pinned at y=1872..1896
+ */
+export function computeVerticalStackLayout(srcWidth = 1280, srcHeight = 720) {
+  const frameW = 1080;
+  const frameH = 1920;
+  const cardTop = 160;
+  const cardMaxBottom = 851;
+  const videoTop = 875;
+  const safeRatio = Math.max(0.5, Math.min(3, Number(srcWidth || 16) / Math.max(1, Number(srcHeight || 9))));
+  const maxVideoH = 810; // keep space for caption band + attribution inside 1920
+  let videoW = frameW;
+  let videoH = Math.round(videoW / safeRatio);
+  if (videoH > maxVideoH) {
+    videoH = maxVideoH;
+    videoW = Math.round(videoH * safeRatio);
+  }
+  videoW = Math.max(2, videoW - (videoW % 2));
+  videoH = Math.max(2, videoH - (videoH % 2));
+  const videoBottom = videoTop + videoH;
+  const captionTop = videoBottom + 16;
+  return { frameW, frameH, cardTop, cardMaxBottom, videoTop, videoW, videoH, videoBottom, captionTop };
 }
 
 /**
@@ -221,13 +274,15 @@ export async function exportMotionMixMp4({
   }
 
   const cfg = getServerConfig();
-  const duration = await probeDuration(cfg.ffprobeBin, sourceVideoPath);
+  const mInfo = await probeMediaInfo(cfg.ffprobeBin, sourceVideoPath);
+  const duration = mInfo.duration;
   const validScenes = validateMotionDoc(scenes, { duration });
   if (!validScenes.length) throw new Error('No valid motion-graphics scenes to export.');
 
   const width = aspect === '9:16' ? 1080 : 1920;
   const height = aspect === '9:16' ? 1920 : 1080;
-  const capBandH = aspect === '9:16' ? 320 : 210;
+  const vStack = aspect === '9:16' ? computeVerticalStackLayout(mInfo.width, mInfo.height) : null;
+  const capBandH = vStack ? Math.min(320, Math.max(140, height - vStack.captionTop - 48)) : 210;
   const workDir = path.join(path.dirname(outMp4Path), `.mg_export_${aspect.replace(':', 'x')}_${Date.now()}`);
   fs.rmSync(workDir, { recursive: true, force: true });
   fs.mkdirSync(workDir, { recursive: true });
@@ -355,11 +410,13 @@ export async function exportMotionMixMp4({
   }
 
   const chains = [];
-  if (aspect === '9:16') {
+  let capY = height - capBandH;
+  if (vStack) {
+    capY = vStack.captionTop;
     chains.push(`[0:v]split=2[bg][fg]`);
     chains.push(`[bg]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},boxblur=24:4,eq=brightness=-0.22[bgf]`);
-    chains.push(`[fg]scale=${width}:-2:force_original_aspect_ratio=decrease[fgf]`);
-    chains.push(`[bgf][fgf]overlay=(W-w)/2:(H-h)*0.60[v0]`);
+    chains.push(`[fg]scale=${vStack.videoW}:${vStack.videoH}:force_original_aspect_ratio=decrease[fgf]`);
+    chains.push(`[bgf][fgf]overlay=(W-w)/2:${vStack.videoTop}[v0]`);
   } else {
     chains.push(`[0:v]scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:black[v0]`);
   }
@@ -375,7 +432,7 @@ export async function exportMotionMixMp4({
   });
 
   // Single overlay for ALL cues (even 1,500+ cues!)
-  chains.push(`[${cur}][${capIdx}:v]overlay=0:${height - capBandH}:eof_action=pass[vcaps]`);
+  chains.push(`[${cur}][${capIdx}:v]overlay=0:${capY}:eof_action=pass[vcaps]`);
   cur = 'vcaps';
 
   if (attribIdx >= 0) {

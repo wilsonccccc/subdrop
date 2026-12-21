@@ -85,7 +85,7 @@ export async function runDoctorChecks(dataDir, { lang = 'en' } = {}) {
     name: isKo ? `음성 인식 백엔드 (${stt.provider})` : `Speech-to-text backend (${stt.provider})`,
     status: hasWhisper ? 'ok' : 'warn',
     detail: hasWhisper
-      ? `mlx=${mods.mlx_whisper}, faster-whisper=${mods.faster_whisper}, whisper.cpp=${wcppOk} (${workingPy})`
+      ? `mlx=${mods.mlx_whisper}, faster-whisper=${mods.faster_whisper}, whisper.cpp=${wcppOk} (${workingPy.split('/').pop()})`
       : (isKo ? '로컬 Whisper 미준비 (자막 있는 YouTube 영상은 그대로 동작해요)' : 'No local Whisper backend ready (YouTube videos with captions still work)'),
     install: hasWhisper
       ? ''

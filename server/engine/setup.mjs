@@ -71,8 +71,10 @@ function upsertTomlConfig(existingText, uninstall) {
  * Idempotent, backup-safe MCP setup for Claude Desktop, Claude Code, Cursor, and Codex.
  * In `--dry-run` mode, NEVER creates directories, backups, or writes any file on disk.
  */
-export function runMcpSetup({ homeDir = os.homedir(), dryRun = false, uninstall = false, only = [] } = {}) {
-  const targets = getClientConfigTargets(homeDir);
+export function runMcpSetup({ homeDir = os.homedir(), dryRun = false, uninstall = false, only = [], scope = 'user', projectDir = process.cwd() } = {}) {
+  const targets = scope === 'project'
+    ? [{ id: 'claude-code', name: 'Claude Code (project .mcp.json)', format: 'json', configPath: path.join(projectDir, '.mcp.json') }]
+    : getClientConfigTargets(homeDir);
   const filter = new Set((only || []).map((s) => String(s).toLowerCase()));
   const results = [];
 

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -23,6 +24,7 @@ import {
 } from './documents.mjs';
 import { exportBurnedSubtitlesMp4, exportMotionMixMp4 } from './motion-export.mjs';
 import { generateMotionScenePlan } from './motion-plan.mjs';
+import { getEffectiveSttConfig } from './providers/index.mjs';
 import { normalizeAndAuditCues } from './quality.mjs';
 import { defaultJobQueue } from './queue.mjs';
 import {
@@ -424,13 +426,18 @@ export async function runProjectPipeline(db, projectId, {
           stage_timings_json: JSON.stringify(stageTimings),
         });
 
-        // Stage 2: Whisper transcribe
+        // Stage 2: Whisper transcribe (respects stored STT settings safely; OPENAI_STT_* only when provider is openai-stt)
         const tTr = Date.now();
+        const sttCfg = getEffectiveSttConfig();
+        const effSttProv = whisperProviderOverride || sttCfg.provider || cfg.whisperProvider || 'auto';
         const pyEnv = {
           ...process.env,
-          WHISPER_PROVIDER: whisperProviderOverride || cfg.whisperProvider || 'auto',
-          WHISPER_MODEL: cfg.whisperModel,
+          WHISPER_PROVIDER: effSttProv,
+          WHISPER_MODEL: sttCfg.model || cfg.whisperModel,
           SOURCE_LANG: project.source_lang || 'auto',
+          ...(effSttProv === 'openai-stt'
+            ? { OPENAI_STT_BASE_URL: sttCfg.baseUrl, OPENAI_STT_API_KEY: sttCfg.apiKey }
+            : {}),
         };
         const outJson = path.join(workDir, 'sentences.json');
         await execFn(cfg.pythonBin, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'transcribe.py'), wavPath, outJson], { cwd: workDir, env: pyEnv, signal });
@@ -478,11 +485,16 @@ export async function runProjectPipeline(db, projectId, {
         } else {
           updateProjectProgress(db, projectId, { stage: 'transcribe', pct: 18 });
           const tTr = Date.now();
+          const sttCfg = getEffectiveSttConfig();
+          const effSttProv = whisperProviderOverride || sttCfg.provider || cfg.whisperProvider || 'auto';
           const pyEnv = {
             ...process.env,
-            WHISPER_PROVIDER: whisperProviderOverride || cfg.whisperProvider || 'auto',
-            WHISPER_MODEL: cfg.whisperModel,
+            WHISPER_PROVIDER: effSttProv,
+            WHISPER_MODEL: sttCfg.model || cfg.whisperModel,
             SOURCE_LANG: meta.sourceLang || project.source_lang || 'auto',
+            ...(effSttProv === 'openai-stt'
+              ? { OPENAI_STT_BASE_URL: sttCfg.baseUrl, OPENAI_STT_API_KEY: sttCfg.apiKey }
+              : {}),
           };
           const outJson = path.join(workDir, 'sentences.json');
           await execFn(cfg.pythonBin, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'transcribe.py'), prep.wavPath, outJson], { cwd: workDir, env: pyEnv, signal });
@@ -610,8 +622,7 @@ export async function runProjectPipeline(db, projectId, {
     fs.writeFileSync(path.join(workDir, 'subtitles.vtt'), cuesToVtt(allCues, project.subtitle_style || 'koen'), 'utf8');
     stamp('polishSec', tPolish);
 
-    // Stage 4: (Outline -> Summary) AND Motion-Graphics scene plan run in PARALLEL!
-    // Cutting serial summary wait off the critical path speeds up 60-min YC runs noticeably.
+    // Stage 4: Outline, Summary, and Motion-Graphics scene plan ALL run in 3-way PARALLEL (R5 #7)!
     updateProjectProgress(db, projectId, {
       stage: 'summarize',
       pct: 84,
@@ -622,39 +633,45 @@ export async function runProjectPipeline(db, projectId, {
     });
 
     const tPar = Date.now();
-    const outlineAndSummaryPromise = (async () => {
+    const latestRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+    const targetLang = project.target_lang || 'ko';
+    const langKey = String(targetLang).toLowerCase().startsWith('en') ? 'en' : 'ko';
+
+    const outlinePromise = (async () => {
       const t0 = Date.now();
       const text = await generateFullOutline({
         meta,
         cues: allCues,
-        targetLang: project.target_lang || 'ko',
+        targetLang,
         providerOverride,
         signal,
       });
       stageTimings.outlineSec = Number(((Date.now() - t0) / 1000).toFixed(2));
       fs.writeFileSync(path.join(workDir, 'outline.txt'), text, 'utf8');
-      const latestRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
       const doc = buildReaderDocument({
         project: { ...latestRow, status: 'completed' },
         meta,
         cues: allCues,
         outlineText: text,
-        targetLang: project.target_lang || 'ko',
+        targetLang,
       });
+      return { outlineText: text, readerDoc: doc };
+    })();
+
+    const summaryPromise = (async () => {
       const tSum = Date.now();
-      await buildLayeredSummary({
+      const res = await buildLayeredSummary({
         project: { ...latestRow, status: 'completed' },
         meta,
         cues: allCues,
-        outlineText: text,
+        outlineText: '',
         glossary: project.glossary_text || '',
-        readerDoc: doc,
         refresh: true,
         providerOverride,
-        uiLang: project.target_lang || 'ko',
+        uiLang: targetLang,
       });
       stageTimings.summarySec = Number(((Date.now() - tSum) / 1000).toFixed(2));
-      return { outlineText: text, readerDoc: doc };
+      return res;
     })();
 
     const motionPromise = (async () => {
@@ -662,7 +679,7 @@ export async function runProjectPipeline(db, projectId, {
       const scenes = await generateMotionScenePlan({
         meta,
         cues: allCues,
-        lang: project.target_lang || 'ko',
+        lang: targetLang,
         providerOverride,
         signal,
       });
@@ -670,7 +687,17 @@ export async function runProjectPipeline(db, projectId, {
       return scenes;
     })();
 
-    const [{ readerDoc }, motionScenes] = await Promise.all([outlineAndSummaryPromise, motionPromise]);
+    const [{ outlineText: finalOutline, readerDoc }, _sumRes, motionScenes] = await Promise.all([outlinePromise, summaryPromise, motionPromise]);
+    // Stamp final outline hash onto cached summary so N3 cache invalidation remains exact
+    const sumPath = path.join(workDir, `summary_${langKey}.json`);
+    if (fs.existsSync(sumPath)) {
+      const savedSum = readJsonSafe(sumPath, null);
+      if (savedSum) {
+        const outlineHash = crypto.createHash('sha1').update(String(finalOutline || '')).digest('hex').slice(0, 8);
+        savedSum.signature = `v2:${langKey}:${allCues.length}:${outlineHash}`;
+        fs.writeFileSync(sumPath, JSON.stringify(savedSum, null, 1), 'utf8');
+      }
+    }
     fs.writeFileSync(path.join(workDir, 'motion.json'), JSON.stringify(validateMotionDoc(motionScenes, { duration: meta.duration || 60 }), null, 2), 'utf8');
     stamp('chaptersAndMotionSec', tPar);
     stageTimings.totalSec = Number(((Date.now() - tAll) / 1000).toFixed(2));

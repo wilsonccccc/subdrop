@@ -16,8 +16,8 @@
 ## Privacy & Local Storage
 - **What is stored:** SQLite library database, project transcripts/notes/motion JSON, random session token (`0600`), and optional BYO AI config (`ai-config.json`, mode `0600`).
 - **Where it is stored:** `~/.subdrop/` (directory mode `0700`; override with `SUBDROP_DATA_DIR`).
-- **What leaves your machine:** Only the transcript excerpts/prompts you choose to send to your configured AI provider (or nothing when using local `ollama`). Changing a provider's `baseUrl` immediately clears its stored API key.
-- **How to delete everything:** Stop `subdrop` and run `rm -rf ~/.subdrop` (or reset just the NASA sample with `subdrop reset-demo --yes`).
+- **What leaves your machine:** Only the transcript excerpts/prompts you choose to send to your configured AI provider (or nothing when using local `ollama`). The study screen embeds the YouTube player and loads thumbnails from Google servers when opened; `yt-dlp` contacts the site you paste. Changing a provider's `baseUrl` (or `stt.baseUrl`) immediately clears its stored API key.
+- **How to delete everything:** Stop `subdrop` and run `rm -rf ~/.subdrop` (or reset just the NASA sample with `subdrop reset-demo --yes`). Remove MCP entries (`~/.claude.json`, etc.) with `npx subdrop setup --uninstall`, and delete any `-o` output folders you created manually.
 
 ## Security Safeguards & Rights Reports
 - No DRM circumvention and no browser cookie scraping by default.
@@ -33,4 +33,4 @@
 - **외부 도구 고지:** `yt-dlp`, `ffmpeg`는 사용자가 별도로 설치·실행하는 외부 도구이며 npm 패키지에 번들되지 않습니다. 플랫폼 약관에 따라 내려받기가 제한될 수 있습니다.
 - **권리 게이트 (기본: 개인 학습용):** `personal_study`는 앱 내 읽기·요약·Q&A·노트·모션 미리보기만 지원하며 내보내기·자막 입히기·오디오 추출은 서버에서 `403`으로 잠깁니다. 내 영상(`own`)·허락/CC/공공저작물(`licensed`)에서만 출처 자동 표기(워터마크 없음)와 함께 내보내기가 열립니다.
 - **제3자 콘텐츠 미포함:** 데모와 README에는 NASA 공공저작물 샘플만 사용하며, YouTube 플레이어 위에 자막·카드를 덮거나 YouTube 로고를 쓰지 않습니다.
-- **개인정보 및 삭제 방법:** 모든 데이터는 `~/.subdrop/`(`0700`), 토큰·AI 설정은 권한 `0600`으로 저장됩니다. 선택한 AI 제공사로 전송되는 프롬프트 외 외부 전송은 없으며, 기본 주소(Base URL) 변경 시 저장된 키는 자동 삭제됩니다. 전체 삭제는 `rm -rf ~/.subdrop`, 샘플만 초기화는 `subdrop reset-demo --yes`입니다.
+- **개인정보 및 삭제 방법:** 모든 데이터는 `~/.subdrop/`(`0700`), 토큰·AI 설정은 권한 `0600`으로 저장됩니다. 학습 화면을 열면 YouTube 플레이어와 썸네일이 Google 서버에서 로드되며, `yt-dlp`는 사용자가 붙여 넣은 사이트에 접속합니다. 선택한 AI 제공사로 전송되는 프롬프트 외 외부 전송은 없으며, 기본 주소(Base URL·STT 주소) 변경 시 저장된 키는 자동 삭제됩니다. 전체 삭제는 `rm -rf ~/.subdrop`, 샘플 초기화는 `subdrop reset-demo --yes`, MCP 등록 해제는 `npx subdrop setup --uninstall`입니다(`-o` 출력 폴더는 직접 삭제).

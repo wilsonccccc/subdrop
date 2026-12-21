@@ -60,29 +60,35 @@ npx subdrop
 Headless CLI (after npm release, or `node bin/subdrop.mjs`):
 
 ```bash
-npx subdrop https://www.youtube.com/watch?v=IwZVXmQdX1E -o ./out --to ko
+npx subdrop 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out --to ko
 ```
+
+<sub>Always quote URLs containing `?` in zsh (the default macOS shell).</sub>
 
 ## Use with Claude
 
 `subdrop` runs locally using your own **`claude` CLI** login by default — no API key needed (API keys are optional). Register it with Claude Desktop or Claude Code in one command:
 
 ```bash
-# Preview changes without writing files
+# Preview changes without writing files (available after npm release; from source use `node bin/subdrop.mjs setup`)
 npx subdrop setup --dry-run
 
-# Register subdrop's MCP server (idempotent, backs up existing config)
+# Register subdrop's MCP server (idempotent, backs up existing config; add --client claude-code or --scope project)
 npx subdrop setup
 
 # Remove registered entries anytime
 npx subdrop setup --uninstall
 
-# Optional: install the Claude Code plugin
+# Before npm publish, point MCP directly at GitHub or a local checkout:
+# npx -y github:woocheol33/subdrop mcp
+
+# Optional: install the Claude Code plugin (both commands are needed)
 claude plugin marketplace add woocheol33/subdrop
+claude plugin install subdrop@subdrop
 ```
 
 ![subdrop MCP running end-to-end inside Claude Code](docs/mcp-demo.gif)
-<sub>Captured from a real Claude Code session calling `subtitle_video`, `get_transcript`, `summarize_video`, and `ask_video` on NASA public-domain footage.</sub>
+<sub>Rendered from a real Claude Code session log calling `subtitle_video`, `get_transcript`, `summarize_video`, and `ask_video` on NASA public-domain footage.</sub>
 
 | MCP Tool | What it does |
 | --- | --- |
@@ -125,7 +131,7 @@ One consistent local run on **2026-12-21** (`claude` CLI `sonnet`; no third-part
 | Apple M5 Pro · NASA upload (`mlx-whisper`*) | `01:07` | `151 ms` | `52.4 s` | **`66.9 s`** *(STT `39.6 s`)* | `91.3%` (21 cues, 0 missing) | 3 | 6 (4 types) |
 | Linux CPU (Docker) | `1:00:06` | *not measured* | *not measured* | *not measured* | — | — | — |
 
-*<sub>`docker` CLI is not installed on the authoring Mac, so Linux CPU (Docker) numbers are intentionally left blank until measured. Apple Silicon timings above ran under macOS background priority (`taskpolicy -c utility nice -n 15`). `subdrop` auto-probes `/usr/bin/python3` and `python3` for `mlx_whisper` / `faster_whisper`; set `WHISPER_PYTHON` to override. Long-video MP4 export stress tests (R2): 10 min / 1,500 cues in `210.9 s` and 60 min / 946 cues in `402.8 s`.</sub>*
+*<sub>`docker` CLI is not installed on the authoring Mac, so Linux CPU (Docker) numbers are intentionally left blank until measured. Docker image note: no `claude` CLI or Chromium is bundled inside the container, so use an API key or Ollama and note that MP4/PDF export is unavailable inside the image. Apple Silicon timings above ran under macOS background priority (`taskpolicy -c utility nice -n 15`). Variance across runs in Phase-4 independent testing was YC `112–195 s` and Ilya `140–215 s` depending on Claude CLI latency; R5 now runs outline, summary, and motion plan in 3-way parallel. `subdrop` auto-probes `/usr/bin/python3` and `python3` for `mlx_whisper` / `faster_whisper`; set `WHISPER_PYTHON` to override. Long-video MP4 export stress tests (R2): 10 min / 1,500 cues in `210.9 s` and 60 min / 946 cues in `402.8 s`.</sub>*
 
 ## Bring Your Own AI
 
@@ -150,11 +156,11 @@ One consistent local run on **2026-12-21** (`claude` CLI `sonnet`; no third-part
 `subdrop` is local-first with **no hosted backend, no accounts, no telemetry, and no analytics**:
 
 - **Network & auth hardening:** binds strictly to `127.0.0.1` by default (Docker uses `HOST=0.0.0.0` with `SUBDROP_ALLOW_NONLOOPBACK_BIND=1`, published on `127.0.0.1:8830`), validates `Host` (`421`) and `Origin` (`403`), requires a per-install session token (`~/.subdrop/token`, mode `0600`) on `/api/*`, reads binary/model paths from env vars only, and loads zero external font CDNs.
-- **Stored data:** SQLite library, transcripts, notes, motion JSON, token (`0600`), and optional AI config (`ai-config.json`, `0600`) live in `~/.subdrop/` (mode `0700`; override with `SUBDROP_DATA_DIR`).
-- **Key safety:** changing any provider's `baseUrl` immediately clears its stored API key, and env keys are never paired with a non-default stored `baseUrl`.
-- **What leaves your machine:** only the prompts/transcript excerpts sent to the AI provider you pick (nothing with local `ollama`) and the links you paste.
-- **Delete everything:** stop `subdrop` and run `rm -rf ~/.subdrop` (or reset just the NASA sample with `subdrop reset-demo --yes`).
-- **Motion export & grounding internals:** `16:9` cards stay strictly within `1240×432 px` top-center (no slide counters or progress bars), `number` / `bar_compare` / `line_compare` scenes require literal transcript numbers (`numericEvidence`), and long-video exports render captions through a single cropped-band `ffconcat` overlay. See [SECURITY.md](SECURITY.md).
+- **Stored data:** SQLite library, transcripts, notes, motion JSON, token (`0600`), and optional AI config (`ai-config.json`, `0600`) live in `~/.subdrop/` (mode `0700`; override with `SUBDROP_DATA_DIR`), plus MCP entries you opt into via `setup` (e.g., `~/.claude.json` or `.mcp.json`, removed via `npx subdrop setup --uninstall`) and any `-o` output folder you pass to the CLI.
+- **Key safety:** changing any provider's or STT backend's `baseUrl` immediately clears its stored API key, and env keys are never paired with a non-default stored `baseUrl`.
+- **What leaves your machine:** only the prompts/transcript excerpts sent to the AI provider you pick (nothing with local `ollama`). The study screen embeds the YouTube player and loads thumbnails from Google servers when opened; `yt-dlp` contacts the site you paste.
+- **Delete everything:** stop `subdrop` and run `rm -rf ~/.subdrop` (or reset just the NASA sample with `subdrop reset-demo --yes`). Run `npx subdrop setup --uninstall` to remove MCP entries.
+- **Motion export & grounding internals:** `16:9` cards stay strictly within `1240×432 px` top-center (no slide counters or progress bars), `9:16` stacks card / video / captions cleanly with zero overlap, `number` / `bar_compare` / `line_compare` scenes require literal source-language transcript numbers within ±60 s (`numericEvidence`, no ordinals or fake bars), and long-video exports render captions through a single cropped-band `ffconcat` overlay. See [SECURITY.md](SECURITY.md).
 
 ## Disclaimer & rights
 
@@ -169,7 +175,11 @@ One consistent local run on **2026-12-21** (`claude` CLI `sonnet`; no third-part
 
 **Why Node 22.13+?** `subdrop` uses Node's built-in `node:sqlite` module so nothing needs native compilation.
 
+**Why does `claude` CLI say "Invalid API key"?** If `ANTHROPIC_API_KEY` is exported in your shell, run `unset ANTHROPIC_API_KEY` so `claude` CLI uses your Claude subscription login instead.
+
 **Can I run without Whisper?** Yes for YouTube videos that already have captions. For videos without captions or local files, install `mlx-whisper` (Apple Silicon), `faster-whisper` (Linux/CPU), or set `WHISPER_CPP_BIN` / `WHISPER_CPP_MODEL`.
+
+**Note on npm README images:** Preview GIFs and screenshots under `docs/` are excluded from the npm tarball to keep installs small; once published on GitHub, view them directly on the repository page (or switch to raw GitHub URLs at publish time).
 
 ## Star History
 

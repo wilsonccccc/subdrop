@@ -709,12 +709,18 @@ export function MotionMixPanel({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
             <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-              {dict.motion.fields.kicker}
-              <input className="sd-input" style={{ marginTop: 4 }} value={selected.kicker || ''} onChange={(e) => patchScene(selected.id, { kicker: e.target.value })} />
+              <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>{dict.motion.fields.kicker}</span>
+                <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.kicker || '').length}/28</span>
+              </span>
+              <input className="sd-input" maxLength={28} style={{ marginTop: 4 }} value={selected.kicker || ''} onChange={(e) => patchScene(selected.id, { kicker: e.target.value })} />
             </label>
             <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-              {dict.motion.fields.sourceNote}
-              <input className="sd-input" style={{ marginTop: 4 }} value={selected.sourceNote || ''} onChange={(e) => patchScene(selected.id, { sourceNote: e.target.value })} />
+              <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span>{dict.motion.fields.sourceNote}</span>
+                <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.sourceNote || '').length}/44</span>
+              </span>
+              <input className="sd-input" maxLength={44} style={{ marginTop: 4 }} value={selected.sourceNote || ''} onChange={(e) => patchScene(selected.id, { sourceNote: e.target.value })} />
             </label>
           </div>
 
@@ -725,29 +731,46 @@ export function MotionMixPanel({
                 <input className="sd-input mono" type="number" style={{ marginTop: 4 }} value={selected.value ?? 0} onChange={(e) => patchScene(selected.id, { value: Number(e.target.value) })} />
               </label>
               <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.prefix}
-                <input className="sd-input" style={{ marginTop: 4 }} value={selected.prefix || ''} onChange={(e) => patchScene(selected.id, { prefix: e.target.value })} />
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{dict.motion.fields.prefix}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.prefix || '').length}/12</span>
+                </span>
+                <input className="sd-input" maxLength={12} style={{ marginTop: 4 }} value={selected.prefix || ''} onChange={(e) => patchScene(selected.id, { prefix: e.target.value })} />
               </label>
               <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.suffix}
-                <input className="sd-input" style={{ marginTop: 4 }} value={selected.suffix || ''} onChange={(e) => patchScene(selected.id, { suffix: e.target.value })} />
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{dict.motion.fields.suffix}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.suffix || '').length}/12</span>
+                </span>
+                <input className="sd-input" maxLength={12} style={{ marginTop: 4 }} value={selected.suffix || ''} onChange={(e) => patchScene(selected.id, { suffix: e.target.value })} />
               </label>
               <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.label}
-                <input className="sd-input" style={{ marginTop: 4 }} value={selected.label || ''} onChange={(e) => patchScene(selected.id, { label: e.target.value })} />
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{dict.motion.fields.label}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.label || '').length}/28</span>
+                </span>
+                <input className="sd-input" maxLength={28} style={{ marginTop: 4 }} value={selected.label || ''} onChange={(e) => patchScene(selected.id, { label: e.target.value })} />
               </label>
             </div>
           )}
 
-          {(selected.type === 'bar_compare' || selected.type === 'steps' || selected.type === 'timeline' || selected.type === 'chapter' || selected.type === 'line_compare') && (
+          {(selected.type === 'bar_compare' || selected.type === 'steps' || selected.type === 'timeline' || selected.type === 'chapter' || selected.type === 'line_compare' || selected.type === 'number') && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+              {selected.type !== 'number' && (
+                <label style={{ fontSize: 12, color: 'var(--sub)' }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{dict.motion.fields.title}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.title || '').length}/36</span>
+                  </span>
+                  <input className="sd-input" maxLength={36} style={{ marginTop: 4 }} value={selected.title || ''} onChange={(e) => patchScene(selected.id, { title: e.target.value })} />
+                </label>
+              )}
               <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.title}
-                <input className="sd-input" style={{ marginTop: 4 }} value={selected.title || ''} onChange={(e) => patchScene(selected.id, { title: e.target.value })} />
-              </label>
-              <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.subtitle}
-                <input className="sd-input" style={{ marginTop: 4 }} value={selected.subtitle || ''} onChange={(e) => patchScene(selected.id, { subtitle: e.target.value })} />
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{dict.motion.fields.subtitle}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.subtitle || '').length}/{selected.type === 'number' ? 70 : 64}</span>
+                </span>
+                <input className="sd-input" maxLength={selected.type === 'number' ? 70 : 64} style={{ marginTop: 4 }} value={selected.subtitle || ''} onChange={(e) => patchScene(selected.id, { subtitle: e.target.value })} />
               </label>
             </div>
           )}
@@ -755,12 +778,18 @@ export function MotionMixPanel({
           {selected.type === 'keyword' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.term}
-                <input className="sd-input" style={{ marginTop: 4 }} value={selected.term || ''} onChange={(e) => patchScene(selected.id, { term: e.target.value })} />
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{dict.motion.fields.term}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.term || '').length}/32</span>
+                </span>
+                <input className="sd-input" maxLength={32} style={{ marginTop: 4 }} value={selected.term || ''} onChange={(e) => patchScene(selected.id, { term: e.target.value })} />
               </label>
               <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.definition}
-                <textarea className="sd-textarea" rows={2} style={{ marginTop: 4 }} value={selected.definition || ''} onChange={(e) => patchScene(selected.id, { definition: e.target.value })} />
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{dict.motion.fields.definition}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.definition || '').length}/96</span>
+                </span>
+                <textarea className="sd-textarea" maxLength={96} rows={2} style={{ marginTop: 4 }} value={selected.definition || ''} onChange={(e) => patchScene(selected.id, { definition: e.target.value })} />
               </label>
             </div>
           )}
@@ -768,17 +797,26 @@ export function MotionMixPanel({
           {selected.type === 'quote' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                {dict.motion.fields.text}
-                <textarea className="sd-textarea" rows={2} style={{ marginTop: 4 }} value={selected.text || ''} onChange={(e) => patchScene(selected.id, { text: e.target.value })} />
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span>{dict.motion.fields.text}</span>
+                  <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.text || '').length}/90</span>
+                </span>
+                <textarea className="sd-textarea" maxLength={90} rows={2} style={{ marginTop: 4 }} value={selected.text || ''} onChange={(e) => patchScene(selected.id, { text: e.target.value })} />
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                  {dict.motion.fields.highlight}
-                  <input className="sd-input" style={{ marginTop: 4 }} value={selected.highlight || ''} onChange={(e) => patchScene(selected.id, { highlight: e.target.value })} />
+                  <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{dict.motion.fields.highlight}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.highlight || '').length}/24</span>
+                  </span>
+                  <input className="sd-input" maxLength={24} style={{ marginTop: 4 }} value={selected.highlight || ''} onChange={(e) => patchScene(selected.id, { highlight: e.target.value })} />
                 </label>
                 <label style={{ fontSize: 12, color: 'var(--sub)' }}>
-                  {dict.motion.fields.author}
-                  <input className="sd-input" style={{ marginTop: 4 }} value={selected.author || ''} onChange={(e) => patchScene(selected.id, { author: e.target.value })} />
+                  <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span>{dict.motion.fields.author}</span>
+                    <span className="mono" style={{ fontSize: 10.5, color: 'var(--faint)' }}>{(selected.author || '').length}/28</span>
+                  </span>
+                  <input className="sd-input" maxLength={28} style={{ marginTop: 4 }} value={selected.author || ''} onChange={(e) => patchScene(selected.id, { author: e.target.value })} />
                 </label>
               </div>
             </div>

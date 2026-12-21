@@ -218,7 +218,7 @@ export function SettingsPage({ dict, lang, onToast }: SettingsPageProps) {
         <h2 style={{ margin: 0, fontSize: 16 }}>{dict.settings.sttHeading}</h2>
         <select className="sd-select" value={sttProvider} onChange={(e) => setSttProvider(e.target.value)}>
           {cfg?.stt.backends.map((b) => (
-            <option key={b.id} value={b.id}>{b.name}</option>
+            <option key={b.id} value={b.id}>{b.id === 'auto' ? dict.settings.sttAuto : b.name}</option>
           ))}
         </select>
         <div style={{ fontSize: 12, color: 'var(--sub)', overflowWrap: 'anywhere' }}>{dict.settings.sttNote}</div>

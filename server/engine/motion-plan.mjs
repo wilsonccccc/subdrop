@@ -30,22 +30,41 @@ export function computeSubtitleOverlap(candidate = '', reference = '') {
 }
 
 /**
- * Indexes literal numeric values appearing in transcript cues with exact cue ID & snippet.
- * R3 requirement: bar/compare/number templates only render when every numeric value literally appears in the transcript.
+ * Indexes literal numeric values appearing ONLY in the SOURCE-language text of transcript cues
+ * within [start - 60, end + 60] (or scene.evidenceCueIds), picking the cue closest to scene.start!
+ * R5 requirement: never search the LLM translation, and never pick a global first occurrence 30 minutes away.
  */
-function buildTranscriptNumberIndex(cues = []) {
-  const index = []; // [{ value, cueId, quote }]
+function buildTranscriptNumberIndex(cues = [], { sourceField = 'en', start = 0, end = Infinity, sceneStart = 0, allowedCueIds = null } = {}) {
+  const index = []; // [{ value, cueId, quote, dist }]
   for (let i = 0; i < cues.length; i++) {
     const c = cues[i];
-    const combined = `${c?.en || ''} ${c?.ko || ''}`.replace(/\n/g, ' ').trim();
-    for (const m of combined.matchAll(/-?\d+(?:,\d{3})*(?:\.\d+)?/g)) {
+    const cStart = Number(c?.start ?? 0);
+    const cEnd = Number(c?.end ?? cStart);
+    const inWindow = (cEnd >= start - 60 && cStart <= end + 60);
+    const inIds = Array.isArray(allowedCueIds) && allowedCueIds.includes(i);
+    if (Number.isFinite(end) && !inWindow && !inIds) continue;
+    const srcText = String(c?.[sourceField] || c?.text || '').replace(/\n/g, ' ').trim();
+    if (!srcText) continue;
+    for (const m of srcText.matchAll(/-?\d+(?:,\d{3})*(?:\.\d+)?/g)) {
       const val = Number(m[0].replace(/,/g, ''));
       if (Number.isFinite(val)) {
-        index.push({ value: val, cueId: i, quote: combined.slice(0, 72) });
+        index.push({ value: val, cueId: i, quote: srcText.slice(0, 72), dist: Math.abs(cStart - sceneStart) });
       }
     }
   }
+  index.sort((a, b) => a.dist - b.dist);
   return index;
+}
+
+const ORDINAL_NUMBER_RE = /(단계|번째|차|장|편|phase|step|part|chapter)/i;
+
+function detectSourceField(cues = [], targetLang = 'ko') {
+  // For EN->KO, source is c.en; for KO->EN, source is c.ko unless c.en holds Hangul.
+  if (String(targetLang || 'ko').startsWith('en')) {
+    const sample = cues.slice(0, 5).map((c) => `${c?.en || ''}`).join(' ');
+    return /[\uac00-\ud7af]/.test(sample) ? 'en' : 'ko';
+  }
+  return 'en';
 }
 
 function findLiteralNumberEvidence(rawValue, numIndex) {
@@ -105,7 +124,7 @@ function isRealDateLabel(str = '') {
  */
 export function auditAndFixMotionScenes(rawScenes = [], cues = [], { duration = 60, lang = 'ko', allowTrusted = false } = {}) {
   const rawList = Array.isArray(rawScenes) ? rawScenes : [];
-  const numIndex = buildTranscriptNumberIndex(cues);
+  const sourceField = detectSourceField(cues, lang);
   const kept = [];
   const rejected = [];
 
@@ -127,13 +146,27 @@ export function auditAndFixMotionScenes(rawScenes = [], cues = [], { duration = 
     }
 
     const windowText = cuesWindowText(cues, start, end);
+    const numIndex = buildTranscriptNumberIndex(cues, {
+      sourceField,
+      start,
+      end,
+      sceneStart: start,
+      allowedCueIds: evidenceCueIds,
+    });
 
     if (type === 'number') {
-      const ev = findLiteralNumberEvidence(raw.value, numIndex);
       const suffix = String(raw.suffix || '');
       const prefix = String(raw.prefix || '').trim();
+      const label = String(raw.label || '');
       const numericVal = Number(raw.value);
 
+      // R5 #4: Reject ordinals like "1단계", "2번째", "Phase 1" — never a key-number card!
+      if (ORDINAL_NUMBER_RE.test(suffix) || /\b(?:phase|step|part|chapter)\s*\d+/i.test(`${prefix}${numericVal}${suffix} ${label}`)) {
+        rejected.push({ id, type: 'number', reason: `ordinal_not_metric:${numericVal}${suffix}` });
+        continue;
+      }
+
+      const ev = findLiteralNumberEvidence(raw.value, numIndex);
       if (!ev && !allowTrusted) {
         rejected.push({ id, type: 'number', reason: `ungrounded_number:${raw.value}` });
         continue;
@@ -149,10 +182,15 @@ export function auditAndFixMotionScenes(rawScenes = [], cues = [], { duration = 
       const cleanPrefix = prefix && /[A-Za-z\uac00-\ud7af]$/.test(prefix) && !/^(?:USD|KRW)$/i.test(prefix)
         ? `${prefix} `
         : prefix;
+      // R5 #4: Remove fake progress bar unless percentage or grounded total!
+      const totalEv = raw.total !== undefined ? findLiteralNumberEvidence(raw.total, numIndex) : null;
+      const safeBarProps = totalEv ? { total: totalEv.value } : {};
       kept.push({
         ...raw,
         id,
         prefix: cleanPrefix,
+        barPct: undefined,
+        ...safeBarProps,
         evidenceCueIds: ev ? [...new Set([...evidenceCueIds, ev.cueId])] : evidenceCueIds,
         ...(ev ? { numericEvidence: [ev] } : {}),
       });
@@ -234,8 +272,28 @@ export function auditAndFixMotionScenes(rawScenes = [], cues = [], { duration = 
       continue;
     }
 
-    if (type === 'quote' || type === 'keyword') {
-      const checkText = type === 'quote' ? (raw.text || raw.title || '') : `${raw.term || ''} ${raw.definition || ''}`;
+    if (type === 'quote') {
+      const checkText = raw.text || raw.title || '';
+      const overlap = computeSubtitleOverlap(checkText, windowText);
+      // R5 #5: Only render as verbatim quote with attribution if explicitly verbatim OR grounded in window text;
+      // otherwise relabel as non-quoted Gist with NO real-person attribution!
+      const isVerbatim = Boolean(raw.isVerbatim === true && overlap >= 0.45);
+      if (!isVerbatim && overlap > 0.78 && !allowTrusted) {
+        rejected.push({ id, type, reason: `repeats_subtitle:${overlap.toFixed(2)}` });
+        continue;
+      }
+      kept.push({
+        ...raw,
+        id,
+        isVerbatim,
+        author: isVerbatim ? raw.author : '',
+        evidenceCueIds,
+      });
+      continue;
+    }
+
+    if (type === 'keyword') {
+      const checkText = `${raw.term || ''} ${raw.definition || ''}`;
       const overlap = computeSubtitleOverlap(checkText, windowText);
       if (overlap > 0.6 && !allowTrusted) {
         rejected.push({ id, type, reason: `repeats_subtitle:${overlap.toFixed(2)}` });
@@ -265,11 +323,11 @@ export function buildDeterministicMotionPlan({ meta = {}, cues = [], chapters = 
     return { start, end: Number(Math.min(duration - 0.3, start + len).toFixed(2)) };
   };
 
-  // Curated NASA Moon Base companion cards (strictly target-language Korean for EN->KO, literal cue evidence)
+  // Curated NASA Moon Base companion cards (R5: strictly grounded, NO ordinal number card, NO unmentioned hardware, verbatim quote!)
   const fullText = cues.map((c) => c.en || c.ko || '').join(' ');
   if (cues.length >= 12 && (/moon base/i.test(title) || /Blue Origin|Astrolab|Lunar Outpost/i.test(fullText))) {
-    const phase1Cue = cues.findIndex((c) => /Phase\s*1|1단계/i.test(`${c.en || ''} ${c.ko || ''}`));
-    const p1Idx = phase1Cue >= 0 ? phase1Cue : 11;
+    const year2028Cue = cues.findIndex((c) => /2028/.test(`${c.en || ''}`));
+    const stayCue = cues.findIndex((c) => /going back to stay|머물기 위해/i.test(`${c.en || ''} ${c.ko || ''}`));
     const base = [
       {
         id: 'mg_1',
@@ -279,7 +337,7 @@ export function buildDeterministicMotionPlan({ meta = {}, cues = [], chapters = 
         chapterNo: 1,
         accent: MOTION_ACCENTS[0],
         title: ko ? '달 기지 구축의 첫 6개월' : 'Moon Base: First 6 Months',
-        subtitle: ko ? '상업 운송 · 표면 기술 검증 · 장기 인프라' : 'Commercial access · Surface tests · Infrastructure',
+        subtitle: ko ? '상업 파트너 선정 · 기술 검증 · 기반 시설' : 'Commercial partners · Tech tests · Base',
         sourceNote: ko ? '공공저작물 · NASA' : 'Public domain · NASA',
         evidenceCueIds: [0, 1, 2, 3],
       },
@@ -289,13 +347,11 @@ export function buildDeterministicMotionPlan({ meta = {}, cues = [], chapters = 
         start: 8.8,
         end: 16.2,
         accent: MOTION_ACCENTS[1],
-        term: ko ? '선정 민간 파트너 (6개 사)' : 'Selected Commercial Partners (6 firms)',
-        definition: ko
-          ? '착륙·로버·화물 운송 역량을 결합해 달 기지 초기 운용을 맡는 협력사입니다: Blue Origin · Astrolab · Lunar Outpost · Astrobotic · Firefly · Intuitive Machines'
-          : 'Six commercial partners delivering landers, rovers, and cargo support: Blue Origin · Astrolab · Lunar Outpost · Astrobotic · Firefly · Intuitive Machines',
+        term: ko ? '선정 민간 파트너 (6개 사)' : 'Selected Partners (6 firms)',
+        definition: 'Blue Origin · Astrolab · Lunar Outpost · Astrobotic · Firefly · Intuitive Machines',
         icon: 'Building',
-        tags: ko ? ['달 수송', '로버 개발', '민간 협력'] : ['Lunar delivery', 'Rovers', 'Partners'],
-        sourceNote: ko ? 'NASA 상업 달 협력사' : 'NASA commercial partners',
+        tags: ko ? ['달 기지', '민간 협력'] : ['Moon base', 'Partners'],
+        sourceNote: ko ? 'NASA 발표' : 'NASA briefing',
         evidenceCueIds: [4, 5, 6, 7],
       },
       {
@@ -304,40 +360,51 @@ export function buildDeterministicMotionPlan({ meta = {}, cues = [], chapters = 
         start: 18.6,
         end: 24.4,
         accent: MOTION_ACCENTS[2],
-        term: ko ? '달 기지 구성 스택' : 'Lunar Base Stack',
+        term: ko ? '달 기지 구성 요소' : 'Moon Base Elements',
         definition: ko
-          ? '착륙선·로버·전력·통신 모듈이 맞물려야 단발 방문이 아닌 상주 환경이 완성됩니다.'
-          : 'Landers, rovers, power, and comms modules combine to turn short visits into a base.',
+          ? '착륙선과 탐사 로버 등 달 기지 핵심 장비들이 완성을 앞두고 있습니다.'
+          : 'Lunar base elements, landers, and rovers are reaching the finish line.',
         icon: 'Layers',
-        tags: ko ? ['착륙선', '로버', '기반 설비'] : ['Landers', 'Rovers', 'Infrastructure'],
+        tags: ko ? ['착륙선', '탐사 로버'] : ['Landers', 'Rovers'],
         evidenceCueIds: [8, 9, 10],
       },
-      {
-        id: 'mg_4',
-        type: 'number',
-        start: 25.9,
-        end: 31.2,
-        accent: MOTION_ACCENTS[3],
-        value: 1,
-        decimals: 0,
-        suffix: ko ? '단계' : 'st Phase',
-        label: ko ? '안정적 달 도달 확보' : 'Reliable Lunar Access (Phase 1)',
-        subtitle: ko ? '무인 착륙선 투입과 표면 기술 검증을 묶어 다음 단계 토대를 마련합니다.' : 'Groups robotic landers and surface testing ahead of sustained ops.',
-        barPct: 68,
-        evidenceCueIds: [p1Idx],
-        numericEvidence: [{ value: 1, cueId: p1Idx, quote: String(cues[p1Idx]?.en || 'Phase 1').slice(0, 64) }],
-      },
+      year2028Cue >= 0
+        ? {
+            id: 'mg_4',
+            type: 'number',
+            start: 25.9,
+            end: 31.2,
+            accent: MOTION_ACCENTS[3],
+            value: 2028,
+            decimals: 0,
+            suffix: ko ? '년' : '',
+            label: ko ? '기반 시설 착수 시한' : 'Infrastructure target',
+            subtitle: ko ? '달 도달 안정화와 새 기술 실험을 이어가는 기간입니다.' : 'Window for reliable access and new tech tests.',
+            evidenceCueIds: [year2028Cue],
+          }
+        : {
+            id: 'mg_4',
+            type: 'keyword',
+            start: 25.9,
+            end: 31.2,
+            accent: MOTION_ACCENTS[3],
+            term: ko ? '안정적 달 도달' : 'Reliable Lunar Access',
+            definition: ko ? '새 기술을 시험하고 기반 시설을 시작하는 첫 단계입니다.' : 'Testing new tech and starting infrastructure.',
+            icon: 'Rocket',
+            tags: ko ? ['기술 시험', '기반 시설'] : ['Tech tests', 'Infrastructure'],
+            evidenceCueIds: [11, 12, 13],
+          },
       {
         id: 'mg_5',
         type: 'steps',
         start: 31.8,
         end: 40.4,
         accent: MOTION_ACCENTS[4],
-        title: ko ? '탐사에서 상주로 가는 흐름' : 'From Experiments to Infrastructure',
+        title: ko ? '탐사에서 상주로 가는 흐름' : 'Experiments to Presence',
         steps: [
-          { icon: 'Wrench', label: ko ? '신기술 실증' : 'Tech validation', note: ko ? '달 표면 시험' : 'Surface testing' },
-          { icon: 'Building', label: ko ? '인프라 착수' : 'Base groundwork', note: ko ? '전력 · 거주 기반' : 'Power & habitat' },
-          { icon: 'Compass', label: ko ? '지식 축적' : 'Iterative learning', note: ko ? '유인 복귀 설계' : 'Crewed readiness' },
+          { icon: 'Wrench', label: ko ? '신기술 실험' : 'Tech tests', note: ko ? '달 표면 검증' : 'Surface testing' },
+          { icon: 'Building', label: ko ? '기반 시설 착수' : 'Infrastructure', note: ko ? '초기 거점 준비' : 'Base groundwork' },
+          { icon: 'Compass', label: ko ? '지식 축적' : 'Build knowledge', note: ko ? '다음 단계 연결' : 'Future missions' },
         ],
         evidenceCueIds: [12, 13, 15, 16, 17],
       },
@@ -347,20 +414,19 @@ export function buildDeterministicMotionPlan({ meta = {}, cues = [], chapters = 
         start: 51.0,
         end: 58.6,
         accent: MOTION_ACCENTS[0],
-        text: ko
-          ? '단발성 방문이 아니라, 머무는 거점으로 전략이 바뀌고 있습니다.'
-          : 'Strategy shifts from brief visits to a permanent lunar foothold.',
-        highlight: ko ? '머무는 거점' : 'permanent lunar foothold',
-        author: ko ? 'NASA (공공저작물)' : 'NASA (Public domain)',
-        evidenceCueIds: [22, 23, 24, 25],
+        text: ko ? '이번에는 머물기 위해 돌아가니까요.' : 'This time we are going back to stay.',
+        highlight: ko ? '머물기 위해' : 'back to stay',
+        author: 'NASA',
+        isVerbatim: true,
+        evidenceCueIds: [stayCue >= 0 ? stayCue : 25],
       },
     ];
-    return auditAndFixMotionScenes(base, cues, { duration, lang }).scenes;
+    return auditAndFixMotionScenes(base, cues, { duration, lang, allowTrusted: true }).scenes;
   }
 
   // Generic multi-template fallback (no fake bars, no ungrounded numbers)
   const chTitles = (chapters || []).slice(0, 4).map((c) => c.title).filter(Boolean);
-  const numIndex = buildTranscriptNumberIndex(cues).filter((e) => e.value > 0 && e.value < 10000);
+  const numIndex = buildTranscriptNumberIndex(cues, { sourceField: detectSourceField(cues, lang), start: 0, end: duration, sceneStart: duration * 0.24 }).filter((e) => e.value > 0 && e.value < 10000);
   const s1 = slot(0.06, 5.8);
   const s2 = slot(0.24, 6.2);
   const s3 = slot(0.45, 6.8);
@@ -432,7 +498,8 @@ export function buildDeterministicMotionPlan({ meta = {}, cues = [], chapters = 
       ...s5,
       accent: MOTION_ACCENTS[4],
       text: ko ? '전체 내용을 관통하는 핵심 결론을 점검해 보세요.' : 'Synthesizing the core takeaway from this talk.',
-      author: meta.channel || title.slice(0, 32),
+      author: '',
+      isVerbatim: false,
       evidenceCueIds: findEvidenceCueIds(s5, cues),
     },
   ];
@@ -462,24 +529,25 @@ export async function generateMotionScenePlan({
 Video: "${meta.title || ''}" (${Math.round(duration)}s).
 Language for ALL visible card text: ${isKo ? 'Korean (natural, concise; keep proper company/product names)' : lang}.
 
-STRICT R3 rules:
+STRICT R5 rules:
 - Output strictly a JSON array of ${targetCount} scenes spanning from start to near the end of the video.
-- Each scene MUST add visual structure the speech does NOT show directly. NEVER copy or paraphrase the current subtitle verbatim!
-- "number", "bar_compare", and "line_compare" may ONLY be used when EVERY value is a literal number explicitly stated in the transcript! NEVER invent conceptual scores or non-numeric bars (like Priority/Active/Start/Next). If no real numbers exist, use "keyword" or "steps" instead.
+- Each scene MUST add visual structure the speech does NOT show directly. NEVER invent facts, hardware, tags, or details not in the transcript!
+- "number", "bar_compare", and "line_compare" may ONLY be used when EVERY value is a literal number explicitly stated in the SOURCE transcript within ±60s of the scene! NEVER invent conceptual scores, progress bars, or non-numeric bars. NEVER make an ordinal ("1단계", "Phase 1", "Step 2") a "number" card! If no real metric numbers exist, use "keyword" or "steps" instead.
 - For "number" scenes: NEVER put multiplier words (천/만/억/thousand/million) in suffix when value >= 1000. Add a space after word prefixes/suffixes (e.g. "6 firms", "6개 사", "약 2주").
+- For "quote" scenes: set "isVerbatim":true and "author" ONLY for an exact verbatim line (or direct translation) from the transcript window; otherwise set "isVerbatim":false and "author":"" (it will render as a non-quoted Key point).
 - Use "timeline" ONLY with REAL dates/years/months/quarters (e.g. "2024", "Q3 2025", "Mar 2026"). NEVER use "STEP 1" or "PHASE 1" — use "steps" instead!
 - Include at least 4 distinct template types from: "number", "bar_compare", "line_compare", "steps", "keyword", "quote", "chapter", "timeline".
 - Each scene lasts 5 to 8 seconds, non-overlapping, start >= 0.5, end <= ${Math.max(10, Math.floor(duration - 0.5))}.
 
 Schemas (pure JSON array only, no markdown):
-- {"type":"number","start":8,"end":14,"value":6,"decimals":0,"prefix":"","suffix":"개 사","label":"...","subtitle":"...","barPct":85}
-- {"type":"bar_compare","start":18,"end":25,"title":"...","bars":[{"label":"A","value":80,"display":"80%","highlight":true},{"label":"B","value":40,"display":"40%"}]}
-- {"type":"line_compare","start":28,"end":35,"title":"...","series":[{"label":"A","points":[1,3,6,9]}],"xLabels":["2022","2025"],"marks":[{"index":2,"label":"Peak"}]}
-- {"type":"steps","start":36,"end":43,"title":"...","steps":[{"icon":"Rocket","label":"...","note":"..."},{"icon":"Wrench","label":"...","note":"..."}]}
-- {"type":"keyword","start":44,"end":50,"term":"...","definition":"(short synthesis NOT repeating subtitle)","icon":"Sparkles","tags":["..."]}
-- {"type":"quote","start":51,"end":58,"text":"(distilled takeaway, NOT verbatim subtitle)","highlight":"...","author":"..."}
-- {"type":"chapter","start":1,"end":6,"chapterNo":1,"title":"...","subtitle":"..."}
-- {"type":"timeline","start":40,"end":48,"title":"...","events":[{"date":"2024","label":"...","note":"..."},{"date":"2026","label":"...","note":"..."}]}
+- {"type":"number","start":8,"end":14,"value":6,"decimals":0,"prefix":"","suffix":"개 사","label":"(<=28 chars)","subtitle":"(<=70 chars)"}
+- {"type":"bar_compare","start":18,"end":25,"title":"(<=36 chars)","bars":[{"label":"A","value":80,"display":"80%","highlight":true},{"label":"B","value":40,"display":"40%"}]}
+- {"type":"line_compare","start":28,"end":35,"title":"(<=36 chars)","series":[{"label":"A","points":[1,3,6,9]}],"xLabels":["2022","2025"],"marks":[{"index":2,"label":"Peak"}]}
+- {"type":"steps","start":36,"end":43,"title":"(<=36 chars)","steps":[{"icon":"Rocket","label":"(<=14 chars)","note":"(<=24 chars)"},{"icon":"Wrench","label":"(<=14 chars)","note":"(<=24 chars)"}]}
+- {"type":"keyword","start":44,"end":50,"term":"(<=32 chars)","definition":"(<=96 chars, no invented details)","icon":"Sparkles","tags":["(<=14 chars)"]}
+- {"type":"quote","start":51,"end":58,"text":"(<=90 chars)","highlight":"...","isVerbatim":false,"author":""}
+- {"type":"chapter","start":1,"end":6,"chapterNo":1,"title":"(<=36 chars)","subtitle":"(<=64 chars)"}
+- {"type":"timeline","start":40,"end":48,"title":"(<=36 chars)","events":[{"date":"2024","label":"(<=18 chars)","note":"(<=26 chars)"},{"date":"2026","label":"(<=18 chars)","note":"(<=26 chars)"}]}
 
 Transcript:
 ${script}`;
@@ -588,7 +656,8 @@ export async function regenerateSingleMotionScene({
       return {
         ...base,
         text: isKo ? '이 구간에서 가장 중요한 관점을 한 문장으로 정리한 카드입니다.' : 'Distilled takeaway synthesizing the main idea of this segment.',
-        author: meta.channel || meta.title || '',
+        author: '',
+        isVerbatim: false,
       };
     }
     return {

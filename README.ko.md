@@ -60,29 +60,35 @@ npx subdrop
 CLI 모드 (npm 배포 후, 또는 `node bin/subdrop.mjs`):
 
 ```bash
-npx subdrop https://www.youtube.com/watch?v=IwZVXmQdX1E -o ./out --to ko
+npx subdrop 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out --to ko
 ```
+
+<sub>macOS 기본 셸(zsh)에서 `?` 때문에 오류가 나지 않도록 주소를 꼭 따옴표로 감싸 주세요.</sub>
 
 ## Claude와 함께 쓰기
 
 별도 API 키 없이 내 **`claude` CLI** 로그인만으로 로컬에서 바로 쓸 수 있어요(API 키는 선택 사항). 한 줄 명령으로 Claude Desktop과 Claude Code에 연결하세요:
 
 ```bash
-# 파일 수정 없이 미리 보기
+# 파일 수정 없이 미리 보기 (npm 배포 후 동작; 소스에서는 `node bin/subdrop.mjs setup`)
 npx subdrop setup --dry-run
 
-# MCP 서버 등록 (기존 설정 자동 백업, 여러 번 실행해도 안전)
+# MCP 서버 등록 (기존 설정 자동 백업, 여러 번 실행해도 안전; --client claude-code / --scope project 지원)
 npx subdrop setup
 
 # 언제든 등록 해제
 npx subdrop setup --uninstall
 
-# 선택 사항: Claude Code 플러그인 설치
+# npm 배포 전 MCP 직접 연결 예시:
+# npx -y github:woocheol33/subdrop mcp
+
+# 선택 사항: Claude Code 플러그인 설치 (두 명령 모두 실행)
 claude plugin marketplace add woocheol33/subdrop
+claude plugin install subdrop@subdrop
 ```
 
 ![Claude Code에서 subdrop MCP 종단 간 실행 화면](docs/mcp-demo.gif)
-<sub>실제 Claude Code 세션에서 NASA 공공저작물 영상으로 `subtitle_video`, `get_transcript`, `summarize_video`, `ask_video`를 호출한 결과입니다.</sub>
+<sub>실제 Claude Code 세션 로그를 바탕으로 렌더링한 화면입니다(`subtitle_video`, `get_transcript`, `summarize_video`, `ask_video`, NASA 공공저작물 샘플).</sub>
 
 | MCP 도구 | 하는 일 |
 | --- | --- |
@@ -125,7 +131,7 @@ claude plugin marketplace add woocheol33/subdrop
 | Apple M5 Pro · NASA 업로드 (`mlx-whisper`*) | `01:07` | `151 ms` | `52.4초` | **`66.9초`** *(STT `39.6초`)* | `91.3%` (21개, 누락 0) | 3개 | 6개 (4종) |
 | Linux CPU (Docker) | `1:00:06` | *미측정* | *미측정* | *미측정* | — | — | — |
 
-*<sub>작성 Mac에 `docker` CLI가 설치돼 있지 않아 Linux CPU(Docker) 칸은 측정 전까지 비워 두었습니다. Apple Silicon 수치는 macOS 백그라운드 우선순위(`taskpolicy -c utility nice -n 15`) 기준입니다. Apple Silicon에서는 `/usr/bin/python3`와 `python3`에서 `mlx_whisper` / `faster_whisper`를 자동 탐지하며, `WHISPER_PYTHON`으로 직접 지정할 수 있어요. 긴 영상 MP4 내보내기 스트레스 테스트(R2): 10분/1,500자막 `210.9초`, 60분/946자막 `402.8초`.</sub>*
+*<sub>작성 Mac에 `docker` CLI가 설치돼 있지 않아 Linux CPU(Docker) 칸은 측정 전까지 비워 두었습니다. Docker 이미지 안내: 컨테이너 안에 `claude` CLI와 Chromium이 없으므로 API 키나 Ollama를 써야 하며, 이미지 안에서는 MP4/PDF 내보내기를 쓸 수 없습니다. Apple Silicon 수치는 macOS 백그라운드 우선순위(`taskpolicy -c utility nice -n 15`) 기준입니다. Phase-4 독립 검증 기준 실행 편차는 Claude CLI 응답 속도에 따라 YC `112~195초`, Ilya `140~215초`였고, R5에서는 개요·요약·모션 기획을 3병렬로 실행합니다. Apple Silicon에서는 `/usr/bin/python3`와 `python3`에서 `mlx_whisper` / `faster_whisper`를 자동 탐지하며, `WHISPER_PYTHON`으로 직접 지정할 수 있어요. 긴 영상 MP4 내보내기 스트레스 테스트(R2): 10분/1,500자막 `210.9초`, 60분/946자막 `402.8초`.</sub>*
 
 ## AI 연결
 
@@ -149,11 +155,11 @@ claude plugin marketplace add woocheol33/subdrop
 `subdrop`에는 **서버, 회원가입, 텔레메트리, 분석 도구가 없습니다**:
 
 - **네트워크 · 인증 보호:** 기본 `127.0.0.1` 전용 바인딩(Docker는 `SUBDROP_ALLOW_NONLOOPBACK_BIND=1`로 내부 `0.0.0.0`, 호스트는 `127.0.0.1:8830`), `Host`(`421`) · `Origin`(`403`) 검사, `/api/*` 설치별 토큰(`~/.subdrop/token`, 권한 `0600`), 환경변수 전용 실행 경로, 외부 폰트 CDN 미사용.
-- **저장 내용 · 위치:** SQLite DB, 대본·노트·모션 JSON, 토큰(`0600`), 선택 AI 설정(`ai-config.json`, `0600`)이 `~/.subdrop/`(권한 `0700`, `SUBDROP_DATA_DIR`로 변경 가능)에 저장돼요.
-- **키 안전성:** 제공사 기본 주소(Base URL)를 변경하면 기존 저장 키가 즉시 삭제되며, 환경변수 키는 기본 외 주소로 전송되지 않아요.
-- **외부 전송 범위:** 선택한 AI 제공사로 보내는 프롬프트·대본 발췌와 직접 입력한 링크만 전송돼요(로컬 `ollama` 사용 시 0건).
-- **완전 삭제:** 앱을 종료하고 `rm -rf ~/.subdrop` 실행(NASA 샘플만 초기화: `subdrop reset-demo --yes`).
-- **모션 내보내기 · 근거 검증:** `16:9` 카드는 `1240×432 px` 상단 중앙 밴드를 유지(슬라이드 번호·진행 바 없음)하고, 숫자·비교 카드는 대본에 실제로 등장한 숫자(`numericEvidence`)가 있을 때만 표시하며, 긴 영상은 단일 크롭 밴드 `ffconcat` 오버레이로 내보냅니다. 자세한 내용은 [SECURITY.ko.md](SECURITY.ko.md)를 참고하세요.
+- **저장 내용 · 위치:** SQLite DB, 대본·노트·모션 JSON, 토큰(`0600`), 선택 AI 설정(`ai-config.json`, `0600`)이 `~/.subdrop/`(권한 `0700`, `SUBDROP_DATA_DIR`로 변경 가능)에 저장돼요. `setup` 실행 시 선택한 MCP 설정 파일(`~/.claude.json` 또는 `.mcp.json`, `npx subdrop setup --uninstall`로 삭제)과 CLI의 `-o` 출력 폴더도 기록됩니다.
+- **키 안전성:** 제공사 또는 STT 백엔드의 기본 주소(Base URL)를 변경하면 기존 저장 키가 즉시 삭제되며, 환경변수 키는 기본 외 주소로 전송되지 않아요.
+- **외부 전송 범위:** 선택한 AI 제공사로 보내는 프롬프트·대본 발췌만 전송됩니다(로컬 `ollama` 사용 시 0건). 학습 화면을 열면 YouTube 플레이어와 썸네일이 Google 서버에서 로드되며, `yt-dlp`는 직접 붙여 넣은 사이트에 접속합니다.
+- **완전 삭제:** 앱을 종료하고 `rm -rf ~/.subdrop` 실행(NASA 샘플만 초기화: `subdrop reset-demo --yes`). MCP 등록 해제는 `npx subdrop setup --uninstall`을 실행하세요.
+- **모션 내보내기 · 근거 검증:** `16:9` 카드는 `1240×432 px` 상단 중앙 밴드를 유지(슬라이드 번호·진행 바 없음), `9:16`은 카드·영상·자막을 겹침 없이 세로로 배치하며, 숫자·비교 카드는 ±60초 이내 원문 대본에 실제로 등장한 숫자(`numericEvidence`, 서수·임의 진행 바 제외)가 있을 때만 표시하고, 긴 영상은 단일 크롭 밴드 `ffconcat` 오버레이로 내보냅니다. 자세한 내용은 [SECURITY.ko.md](SECURITY.ko.md)를 참고하세요.
 
 ## 면책 · 권리 안내
 
@@ -168,7 +174,11 @@ claude plugin marketplace add woocheol33/subdrop
 
 **왜 Node 22.13 이상이 필요한가요?** 네이티브 빌드 없이 내장 `node:sqlite`를 쓰기 때문이에요.
 
+**`claude` CLI에서 "Invalid API key" 오류가 나요.** 셸에 `ANTHROPIC_API_KEY`가 설정돼 있다면 `unset ANTHROPIC_API_KEY`로 해제하면 Claude 구독 로그인을 그대로 사용합니다.
+
 **Whisper 없이도 되나요?** YouTube 자막이 있는 영상은 Whisper 없이 바로 처리해요. 자막이 없는 영상이나 로컬 파일은 `mlx-whisper`(Apple Silicon), `faster-whisper`(Linux/CPU), 또는 `WHISPER_CPP_BIN` / `WHISPER_CPP_MODEL`을 설정해 주세요.
+
+**npm README 이미지 안내:** 패키지 용량을 줄이기 위해 `docs/` 아래 GIF·스크린샷은 npm tarball에서 제외돼 있습니다. 공개 저장소 페이지에서 직접 확인해 주세요.
 
 ## Star History
 

@@ -28,7 +28,7 @@ function parseCliArgs(argv) {
     else if (a === '--yes' || a === '-y') flags.yes = true;
     else if (a === '--no-open') flags.noOpen = true;
     else if (a === '--mock') flags.mock = true;
-    else if ((a === '--lang' || a === '--to' || a === '-o' || a === '--out' || a === '--port' || a === '--rights') && i + 1 < argv.length) {
+    else if ((a === '--lang' || a === '--to' || a === '-o' || a === '--out' || a === '--port' || a === '--rights' || a === '--client' || a === '--scope') && i + 1 < argv.length) {
       const key = a === '-o' ? 'out' : a.replace(/^--/, '');
       flags[key] = argv[++i];
     } else if (a.startsWith('--')) {
@@ -113,7 +113,9 @@ async function main() {
 
   if (cmd === 'setup') {
     const { runMcpSetup } = await import('../server/engine/setup.mjs');
-    const res = runMcpSetup({ dryRun: Boolean(flags.dryRun), uninstall: Boolean(flags.uninstall) });
+    const only = flags.client ? String(flags.client).split(',').map((s) => s.trim()).filter(Boolean) : [];
+    const scope = flags.scope === 'project' ? 'project' : 'user';
+    const res = runMcpSetup({ dryRun: Boolean(flags.dryRun), uninstall: Boolean(flags.uninstall), only, scope });
     for (const r of res.results) {
       console.log(`  [${r.action}] ${r.name}: ${r.configPath}${r.reason ? ` (${r.reason})` : ''}`);
       if (res.dryRun && r.action === 'would-write') {

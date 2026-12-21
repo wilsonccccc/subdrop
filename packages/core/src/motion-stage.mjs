@@ -71,22 +71,24 @@ function iconSvg(name) {
 
 const TEMPLATE_LABELS = {
   en: {
-    number: 'Key figure',
+    number: 'By the numbers',
     bar_compare: 'Comparison',
     line_compare: 'Trend',
     steps: 'Process',
     keyword: 'Concept',
-    quote: 'Insight',
+    quote: 'Quote',
+    gist: 'Key point',
     chapter: 'Chapter',
     timeline: 'Timeline',
   },
   ko: {
-    number: '핵심 수치',
+    number: '숫자로 보기',
     bar_compare: '수치 비교',
     line_compare: '추이',
     steps: '단계 흐름',
     keyword: '핵심 개념',
-    quote: '핵심 통찰',
+    quote: '인용',
+    gist: '요지',
     chapter: '챕터',
     timeline: '타임라인',
   },
@@ -148,104 +150,117 @@ export function validateMotionDoc(rawInput, { duration = 3600, maxScenes = 24 } 
       start,
       end,
       accent: safeColor(s.accent, i),
-      kicker: safeStr(s.kicker || '', 48),
-      title: safeStr(s.title || '', 96),
-      subtitle: safeStr(s.subtitle || '', 160),
-      sourceNote: safeStr(s.sourceNote || '', 80),
+      kicker: safeStr(s.kicker || '', 28),
+      title: safeStr(s.title || '', 36),
+      subtitle: safeStr(s.subtitle || '', 64),
+      sourceNote: safeStr(s.sourceNote || '', 44),
       ...(evidenceCueIds !== undefined ? { evidenceCueIds } : {}),
       ...(numericEvidence !== undefined ? { numericEvidence } : {}),
     };
 
     if (type === 'number') {
+      const suffix = String(s.suffix ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, 12);
+      const val = safeNum(s.value, 0, -1e12, 1e12);
+      const total = Number.isFinite(Number(s.total)) && Number(s.total) > 0 ? Number(s.total) : null;
+      // R5: NO arbitrary progress bar unless explicitly evidenced (percent 0..100 or grounded value/total)
+      const derivedBarPct = /%/.test(suffix) && val >= 0 && val <= 100
+        ? val
+        : total !== null && val >= 0 && val <= total
+          ? Math.round((val / total) * 100)
+          : null;
       out.push({
         ...base,
-        value: safeNum(s.value, 0, -1e12, 1e12),
+        value: val,
         decimals: Math.floor(safeNum(s.decimals, 0, 0, 3)),
         prefix: formatNumberPrefix(s.prefix || ''),
-        // Preserve leading space for word suffixes like " firms"
-        suffix: String(s.suffix ?? '').replace(/[\u0000-\u001f]/g, '').slice(0, 16),
-        label: safeStr(s.label || base.title || 'Metric', 72),
-        barPct: safeNum(s.barPct, 78, 5, 100),
+        suffix,
+        label: safeStr(s.label || base.title || 'Metric', 28),
+        subtitle: safeStr(s.subtitle || '', 70),
+        ...(total !== null ? { total } : {}),
+        ...(derivedBarPct !== null ? { barPct: derivedBarPct } : {}),
       });
     } else if (type === 'bar_compare') {
       const bars = (Array.isArray(s.bars) ? s.bars : [])
-        .slice(0, 6)
+        .slice(0, 4)
         .map((b) => ({
-          label: safeStr(b?.label || '', 28),
+          label: safeStr(b?.label || '', 16),
           value: safeNum(b?.value, 1, 0, 1e9),
-          display: safeStr(b?.display || String(safeNum(b?.value, 0)), 24),
+          display: safeStr(b?.display || String(safeNum(b?.value, 0)), 12),
           highlight: Boolean(b?.highlight),
         }))
         .filter((b) => b.label);
       if (bars.length < 2) continue;
-      out.push({ ...base, bars, unit: safeStr(s.unit || '', 20) });
+      out.push({ ...base, bars, unit: safeStr(s.unit || '', 16) });
     } else if (type === 'line_compare') {
       const rawSeries = Array.isArray(s.series) && s.series.length
         ? s.series
         : Array.isArray(s.points)
-          ? [{ label: safeStr(base.title || 'Series', 24), points: s.points, color: base.accent }]
+          ? [{ label: safeStr(base.title || 'Series', 16), points: s.points, color: base.accent }]
           : [];
       const series = rawSeries
-        .slice(0, 3)
+        .slice(0, 2)
         .map((sr, si) => ({
-          label: safeStr(sr?.label || `Series ${si + 1}`, 24),
-          points: (Array.isArray(sr?.points) ? sr.points : []).slice(0, 12).map((v) => safeNum(v, 0, -1e9, 1e9)),
+          label: safeStr(sr?.label || `Series ${si + 1}`, 16),
+          points: (Array.isArray(sr?.points) ? sr.points : []).slice(0, 10).map((v) => safeNum(v, 0, -1e9, 1e9)),
           color: safeColor(sr?.color, i + si),
         }))
         .filter((sr) => sr.points.length >= 2);
       if (!series.length) continue;
-      const xLabels = (Array.isArray(s.xLabels) ? s.xLabels : []).slice(0, 12).map((l) => safeStr(l, 16));
+      const xLabels = (Array.isArray(s.xLabels) ? s.xLabels : []).slice(0, 10).map((l) => safeStr(l, 10));
       const marks = (Array.isArray(s.marks) ? s.marks : [])
-        .slice(0, 4)
+        .slice(0, 3)
         .map((mk) => ({
           index: Math.floor(safeNum(mk?.index, 0, 0, series[0].points.length - 1)),
-          label: safeStr(mk?.label || '', 24),
+          label: safeStr(mk?.label || '', 12),
         }))
         .filter((mk) => mk.label);
-      out.push({ ...base, series, xLabels, marks, unit: safeStr(s.unit || '', 16) });
+      out.push({ ...base, series, xLabels, marks, unit: safeStr(s.unit || '', 14) });
     } else if (type === 'steps') {
       const steps = (Array.isArray(s.steps) ? s.steps : [])
-        .slice(0, 5)
+        .slice(0, 4)
         .map((st) => ({
-          label: safeStr(st?.label || '', 32),
-          note: safeStr(st?.note || '', 64),
+          label: safeStr(st?.label || '', 14),
+          note: safeStr(st?.note || '', 24),
           icon: ICON_PATHS[st?.icon] ? st.icon : 'Sparkles',
         }))
         .filter((st) => st.label);
       if (steps.length < 2) continue;
       out.push({ ...base, steps });
     } else if (type === 'keyword') {
-      const tags = (Array.isArray(s.tags) ? s.tags : []).slice(0, 4).map((t) => safeStr(t, 28)).filter(Boolean);
+      const tags = (Array.isArray(s.tags) ? s.tags : []).slice(0, 3).map((t) => safeStr(t, 14)).filter(Boolean);
       out.push({
         ...base,
-        term: safeStr(s.term || base.title || '', 56),
-        definition: safeStr(s.definition || base.subtitle || '', 180),
+        term: safeStr(s.term || base.title || '', 32),
+        definition: safeStr(s.definition || base.subtitle || '', 96),
         icon: ICON_PATHS[s.icon] ? s.icon : 'Sparkles',
         tags,
       });
     } else if (type === 'quote') {
-      const text = safeStr(s.text || base.title || '', 190);
+      const text = safeStr(s.text || base.title || '', 90);
       if (!text) continue;
+      const isVerbatim = Boolean(s.isVerbatim);
       out.push({
         ...base,
         text,
-        highlight: safeStr(s.highlight || '', 48),
-        author: safeStr(s.author || '', 48),
+        highlight: safeStr(s.highlight || '', 24),
+        // R5: NEVER attribute a paraphrase to a real person's name!
+        author: isVerbatim ? safeStr(s.author || '', 28) : '',
+        isVerbatim,
       });
     } else if (type === 'chapter') {
       out.push({
         ...base,
         chapterNo: Math.floor(safeNum(s.chapterNo, i + 1, 1, 99)),
-        title: safeStr(s.title || `Section ${i + 1}`, 72),
-        subtitle: safeStr(s.subtitle || '', 120),
+        title: safeStr(s.title || `Section ${i + 1}`, 36),
+        subtitle: safeStr(s.subtitle || '', 64),
       });
     } else if (type === 'timeline') {
       const events = (Array.isArray(s.events) ? s.events : [])
-        .slice(0, 6)
+        .slice(0, 4)
         .map((ev) => ({
-          date: safeStr(ev?.date || '', 20),
-          label: safeStr(ev?.label || '', 42),
-          note: safeStr(ev?.note || '', 64),
+          date: safeStr(ev?.date || '', 12),
+          label: safeStr(ev?.label || '', 18),
+          note: safeStr(ev?.note || '', 26),
         }))
         .filter((ev) => ev.date || ev.label);
       if (events.length < 2) continue;
@@ -274,8 +289,13 @@ const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const easeOutCubic = (x) => 1 - Math.pow(1 - clamp(x), 3);
 const easeInCubic = (x) => Math.pow(clamp(x), 3);
 
-function formatCounter(val, decimals = 0) {
-  return Number(val || 0).toLocaleString('en-US', {
+function formatCounter(val, decimals = 0, suffix = '', targetVal = val) {
+  const num = Number(val || 0);
+  const tgt = Number(targetVal ?? num);
+  // Years (e.g. 2028, 2028년) must never display a thousands comma like "2,028년"
+  const isYear = decimals === 0 && tgt >= 1900 && tgt <= 2100 && /^(?:년|yr|years?)?$/i.test(String(suffix || '').trim());
+  if (isYear) return String(Math.round(num));
+  return num.toLocaleString('en-US', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
@@ -289,17 +309,21 @@ function renderCardBody(scene, u, dur, isVertical, lang, exitP) {
 
   if (type === 'number') {
     const numP = easeOutCubic(clamp((u - 0.12) / 0.85));
-    const display = `${esc(scene.prefix)}${formatCounter(safeNum(scene.value, 0) * numP, scene.decimals || 0)}${esc(scene.suffix)}`;
+    const targetVal = safeNum(scene.value, 0);
+    const display = `${esc(scene.prefix)}${formatCounter(targetVal * numP, scene.decimals || 0, scene.suffix, targetVal)}${esc(scene.suffix)}`;
+    const hasDerivedBar = Number.isFinite(Number(scene.barPct));
     const barP = easeOutCubic(clamp((u - 0.22) / 0.65));
-    const barW = (safeNum(scene.barPct, 78, 5, 100) * barP).toFixed(2);
+    const barW = hasDerivedBar ? (safeNum(scene.barPct, 0, 0, 100) * barP).toFixed(2) : '0';
     const shineX = ((u * 55) % 140) - 20;
+    const barHtml = hasDerivedBar
+      ? `<div class="sdm-bar-track"><div class="sdm-bar-fill" style="width:${barW}%;background:${c}"><i class="sdm-shine" style="left:${shineX.toFixed(1)}%"></i></div></div>`
+      : '';
     if (!isVertical) {
-      // Compact horizontal editorial band for 16:9 so video center stays completely visible
       return `
         <div class="sdm-num-band">
           <div class="sdm-num-left" style="opacity:${p(0.06, 0.3).toFixed(3)};transform:translateY(${((1 - p(0.06, 0.3)) * 10).toFixed(1)}px)">
             <div class="sdm-num">${display}</div>
-            <div class="sdm-bar-track"><div class="sdm-bar-fill" style="width:${barW}%;background:${c}"><i class="sdm-shine" style="left:${shineX.toFixed(1)}%"></i></div></div>
+            ${barHtml}
           </div>
           <div class="sdm-num-right">
             <div class="sdm-label" style="opacity:${p(0.18, 0.3).toFixed(3)};transform:translateX(${((1 - p(0.18, 0.3)) * 12).toFixed(1)}px)">${esc(scene.label)}</div>
@@ -311,11 +335,7 @@ function renderCardBody(scene, u, dur, isVertical, lang, exitP) {
       <div class="sdm-center">
         <div class="sdm-num" style="opacity:${p(0.06, 0.28).toFixed(3)};transform:translateY(${((1 - p(0.06, 0.3)) * 12).toFixed(1)}px)">${display}</div>
         <div class="sdm-label" style="opacity:${p(0.2, 0.32).toFixed(3)}">${esc(scene.label)}</div>
-        <div class="sdm-bar-track">
-          <div class="sdm-bar-fill" style="width:${barW}%;background:${c}">
-            <i class="sdm-shine" style="left:${shineX.toFixed(1)}%"></i>
-          </div>
-        </div>
+        ${barHtml}
         ${scene.subtitle ? `<div class="sdm-sub" style="opacity:${p(0.34, 0.32).toFixed(3)}">${esc(scene.subtitle)}</div>` : ''}
       </div>`;
   }
@@ -460,10 +480,14 @@ function renderCardBody(scene, u, dur, isVertical, lang, exitP) {
       const sweep = p(0.32, 0.4).toFixed(3);
       renderedText = `${before}<span class="sdm-hl"><i style="background:${c};transform:scaleX(${sweep})"></i><b>${mid}</b></span>${after}`;
     }
+    const isVerbatim = Boolean(scene.isVerbatim);
+    const quoteBody = isVerbatim
+      ? `<span class="sdm-qmark" style="color:${c}">“</span>${renderedText}<span class="sdm-qmark" style="color:${c}">”</span>`
+      : renderedText;
     return `
       <div class="sdm-center sdm-quote-wrap">
-        <div class="sdm-quote" style="opacity:${p(0.1, 0.32).toFixed(3)};transform:translateY(${((1 - p(0.1, 0.32)) * 8).toFixed(1)}px)"><span class="sdm-qmark" style="color:${c}">“</span>${renderedText}<span class="sdm-qmark" style="color:${c}">”</span></div>
-        ${scene.author ? `<div class="sdm-author" style="opacity:${p(0.34, 0.28).toFixed(3)}">— ${esc(scene.author)}</div>` : ''}
+        <div class="sdm-quote" style="opacity:${p(0.1, 0.32).toFixed(3)};transform:translateY(${((1 - p(0.1, 0.32)) * 8).toFixed(1)}px)">${quoteBody}</div>
+        ${isVerbatim && scene.author ? `<div class="sdm-author" style="opacity:${p(0.34, 0.28).toFixed(3)}">— ${esc(scene.author)}</div>` : ''}
       </div>`;
   }
 
@@ -536,8 +560,9 @@ export function getMotionStageCss() {
   .sdm-stage.is-vertical .sdm-scrim{height:48%;background:linear-gradient(180deg,rgba(8,8,12,0.58) 0%,rgba(8,8,12,0.2) 72%,rgba(8,8,12,0) 100%)}
   /* R3 16:9: strict editorial top-center band (width <= 1240px, height <= 432px / 40% at 1920x1080) */
   .sdm-card{position:absolute;left:50%;top:3.4%;width:min(72%,1240px);max-width:1240px;max-height:40%;transform:translateX(-50%);background:linear-gradient(155deg,rgba(22,21,26,0.90),rgba(18,17,22,0.86));border:1px solid rgba(251,250,247,0.18);border-radius:1.25cqw;padding:1.25cqw 2cqw 1.15cqw;box-shadow:0 16px 40px rgba(0,0,0,0.40),inset 0 1px 0 rgba(251,250,247,0.08);display:flex;flex-direction:column;overflow:hidden;z-index:2;backdrop-filter:blur(10px);color:#FBFAF7}
-  .sdm-stage.is-vertical .sdm-card{left:5.5%;right:5.5%;width:auto;max-width:none;top:5%;height:40%;max-height:40%;transform:none;border-radius:4cqw;padding:4.6cqw 5.2cqw;box-shadow:0 24px 56px rgba(0,0,0,0.48)}
+  .sdm-stage.is-vertical .sdm-card{left:5.5%;right:5.5%;width:auto;max-width:none;top:8.333%;height:36%;max-height:36%;transform:none;border-radius:3.8cqw;padding:3cqw 4.4cqw;box-shadow:0 24px 56px rgba(0,0,0,0.48)}
   .sdm-card.is-inline{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:none;max-height:none;transform:none !important;border-radius:12px;padding:14px 18px;box-shadow:none;backdrop-filter:none;color:#FBFAF7;font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;box-sizing:border-box}
+  .sdm-ambient-wrap{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:0}
   .sdm-ambient{position:absolute;top:-40%;bottom:-40%;width:28%;background:linear-gradient(90deg,transparent,rgba(251,250,247,0.055),transparent);transform:skewX(-18deg);pointer-events:none}
   /* Warm editorial Pretendard sentence-case kicker (no monospace dev-slide uppercase!) */
   .sdm-card.is-style-paper{background:rgba(251,250,247,0.95);border-color:rgba(22,21,26,0.18);color:#16151A}
@@ -557,9 +582,9 @@ export function getMotionStageCss() {
   .sdm-card.is-inline .sdm-src{font-size:10.5px;margin-top:6px}
   .sdm-center{display:flex;flex-direction:column;align-items:center;text-align:center;width:100%}
   .sdm-stack{display:flex;flex-direction:column;justify-content:center;width:100%;height:100%;gap:0.85cqw}
-  .sdm-stage.is-vertical .sdm-stack{gap:2.6cqw}
+  .sdm-stage.is-vertical .sdm-stack{gap:1.8cqw}
   .sdm-title{font-size:2.05cqw;font-weight:800;letter-spacing:-0.025em;line-height:1.18;color:#fff}
-  .sdm-stage.is-vertical .sdm-title{font-size:5.1cqw}
+  .sdm-stage.is-vertical .sdm-title{font-size:4.1cqw}
   .sdm-card.is-inline .sdm-title{font-size:17px}
   .sdm-title-row{display:flex;justify-content:space-between;align-items:baseline;gap:1.4cqw;flex-wrap:wrap}
   .sdm-sub{font-size:1.28cqw;color:rgba(255,255,255,0.78);line-height:1.38;font-weight:500}
@@ -602,45 +627,45 @@ export function getMotionStageCss() {
   .sdm-stage.is-vertical .sdm-axis-row{font-size:2.5cqw}
   /* Steps */
   .sdm-steps{display:flex;align-items:stretch;justify-content:center;gap:0.55cqw;width:100%}
-  .sdm-steps.is-vertical{flex-direction:column;gap:1.6cqw}
+  .sdm-steps.is-vertical{flex-direction:column;gap:1.1cqw}
   .sdm-step{flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.16);border-radius:1cqw;padding:1.05cqw 1.15cqw;display:flex;align-items:center;text-align:left;position:relative;gap:0.85cqw}
-  .sdm-steps.is-vertical .sdm-step{padding:2.4cqw 2.8cqw;gap:2.4cqw;border-radius:2.2cqw}
+  .sdm-steps.is-vertical .sdm-step{padding:1.45cqw 2.2cqw;gap:1.9cqw;border-radius:2cqw;flex:none}
   .sdm-step-num{flex:none;width:2cqw;height:2cqw;border-radius:50%;display:grid;place-items:center;font-family:JBM,ui-monospace,monospace;font-size:1.1cqw;font-weight:800}
-  .sdm-steps.is-vertical .sdm-step-num{width:5.4cqw;height:5.4cqw;font-size:2.8cqw}
+  .sdm-steps.is-vertical .sdm-step-num{width:4.2cqw;height:4.2cqw;font-size:2.3cqw}
   .sdm-step-ic{width:2.1cqw;height:2.1cqw;flex:none}
-  .sdm-steps.is-vertical .sdm-step-ic{width:4.8cqw;height:4.8cqw}
+  .sdm-steps.is-vertical .sdm-step-ic{width:3.8cqw;height:3.8cqw}
   .sdm-step-copy{min-width:0;flex:1}
   .sdm-step-lab{font-size:1.4cqw;font-weight:800;color:#fff;line-height:1.2}
-  .sdm-steps.is-vertical .sdm-step-lab{font-size:3.6cqw}
+  .sdm-steps.is-vertical .sdm-step-lab{font-size:3.05cqw}
   .sdm-step-note{font-size:1.08cqw;color:rgba(255,255,255,0.72);line-height:1.28;margin-top:0.2cqw}
-  .sdm-steps.is-vertical .sdm-step-note{font-size:2.6cqw}
+  .sdm-steps.is-vertical .sdm-step-note{font-size:2.2cqw}
   .sdm-arrow{width:1.6cqw;display:flex;align-items:center;justify-content:center;flex:none}
   .sdm-arrow span{display:block;width:100%;height:0.22cqw;border-radius:99px;opacity:0.75}
   .sdm-steps.is-vertical .sdm-arrow{display:none}
   /* Keyword */
   .sdm-kw{display:flex;align-items:center;gap:2.1cqw;width:100%;text-align:left}
-  .sdm-kw.is-vertical{flex-direction:column;text-align:center;gap:2.8cqw}
+  .sdm-kw.is-vertical{flex-direction:column;text-align:center;gap:1.6cqw}
   .sdm-kw-ring{position:relative;width:8.6cqw;height:8.6cqw;flex:none;display:grid;place-items:center}
-  .sdm-kw.is-vertical .sdm-kw-ring{width:20cqw;height:20cqw}
+  .sdm-kw.is-vertical .sdm-kw-ring{width:13.5cqw;height:13.5cqw}
   .sdm-card.is-inline .sdm-kw-ring{width:54px;height:54px}
   .sdm-orbit{position:absolute;inset:0;width:100%;height:100%}
   .sdm-kw-ic{width:6.1cqw;height:6.1cqw;border-radius:50%;border:1.5px solid;display:grid;place-items:center;padding:1.5cqw}
-  .sdm-kw.is-vertical .sdm-kw-ic{width:14cqw;height:14cqw;padding:3.4cqw}
+  .sdm-kw.is-vertical .sdm-kw-ic{width:10cqw;height:10cqw;padding:2.2cqw}
   .sdm-card.is-inline .sdm-kw-ic{width:40px;height:40px;padding:9px}
   .sdm-kw-ic svg{width:100%;height:100%}
   .sdm-kw-copy{flex:1;min-width:0}
   .sdm-kw-term{font-size:2.6cqw;font-weight:900;letter-spacing:-0.028em;line-height:1.12;color:#fff}
-  .sdm-kw.is-vertical .sdm-kw-term{font-size:7cqw}
+  .sdm-kw.is-vertical .sdm-kw-term{font-size:4.7cqw}
   .sdm-card.is-inline .sdm-kw-term{font-size:19px}
   .sdm-kw-line{height:0.28cqw;width:36%;margin:0.65cqw 0;transform-origin:left;border-radius:99px}
-  .sdm-kw.is-vertical .sdm-kw-line{height:0.7cqw;margin:2cqw auto;width:54%;transform-origin:center}
+  .sdm-kw.is-vertical .sdm-kw-line{height:0.55cqw;margin:1.2cqw auto;width:44%;transform-origin:center}
   .sdm-kw-def{font-size:1.45cqw;line-height:1.4;color:rgba(255,255,255,0.88);font-weight:500}
-  .sdm-kw.is-vertical .sdm-kw-def{font-size:3.5cqw}
+  .sdm-kw.is-vertical .sdm-kw-def{font-size:2.8cqw;line-height:1.34}
   .sdm-card.is-inline .sdm-kw-def{font-size:13.5px}
   .sdm-tags{display:flex;gap:0.6cqw;flex-wrap:wrap;margin-top:0.75cqw}
-  .sdm-kw.is-vertical .sdm-tags{justify-content:center;gap:1.5cqw;margin-top:2.2cqw}
+  .sdm-kw.is-vertical .sdm-tags{justify-content:center;gap:1.1cqw;margin-top:1.4cqw}
   .sdm-tag{font-size:1.05cqw;font-weight:600;border:1px solid;border-radius:99px;padding:0.24cqw 0.78cqw;color:#F4F3EF;background:rgba(255,255,255,0.06)}
-  .sdm-stage.is-vertical .sdm-tag{font-size:2.6cqw;padding:0.65cqw 2cqw}
+  .sdm-stage.is-vertical .sdm-tag{font-size:2.15cqw;padding:0.5cqw 1.5cqw}
   /* Quote */
   .sdm-quote-wrap{max-width:94%;gap:0.45cqw}
   .sdm-qmark{font-family:Georgia,serif;font-size:1.25em;line-height:0;font-weight:700;margin:0 0.08em}
@@ -684,15 +709,17 @@ export function getMotionStageCss() {
   .sdm-stage.is-vertical .sdm-tl-copy small{font-size:2.5cqw}
   /* Strictly clamped 2-line captions (1 line KO top + 1 line EN bottom, dynamic shrink!) */
   .sdm-caption{position:absolute;left:3.5%;right:3.5%;bottom:4.2%;text-align:center;pointer-events:none;z-index:4}
-  .sdm-stage.is-vertical .sdm-caption{bottom:8.5%;left:3.5%;right:3.5%}
+  .sdm-stage.is-vertical .sdm-caption{bottom:7%;left:3.5%;right:3.5%}
   .sdm-cap-box{display:inline-flex;flex-direction:column;align-items:center;gap:0.2em;background:rgba(12,11,16,0.86);border:1px solid rgba(255,255,255,0.14);border-radius:1.05cqw;padding:0.75cqw 1.8cqw;max-width:96%;overflow:hidden}
   .sdm-stage.is-vertical .sdm-cap-box{border-radius:2.4cqw;padding:1.7cqw 2.8cqw;max-width:98%}
   .sdm-cap-ko{font-weight:700;line-height:1.28;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90cqw;font-size:min(2.3cqw,calc(86cqw / max(10,var(--ko-len,18) * 0.85)))}
   .sdm-stage.is-vertical .sdm-cap-ko{max-width:88cqw;font-size:min(3.9cqw,calc(84cqw / max(10,var(--ko-len,18) * 0.92)))}
   .sdm-cap-en{font-weight:500;line-height:1.26;color:#E2DFDB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90cqw;font-size:min(1.55cqw,calc(86cqw / max(14,var(--en-len,36) * 0.52)))}
   .sdm-stage.is-vertical .sdm-cap-en{max-width:88cqw;font-size:min(2.65cqw,calc(84cqw / max(14,var(--en-len,36) * 0.58)))}
-  .sdm-attrib{position:absolute;right:2.5%;bottom:1%;font-size:0.92cqw;color:rgba(255,255,255,0.68);text-shadow:0 1px 4px rgba(0,0,0,0.85);z-index:4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:65%}
-  .sdm-stage.is-vertical .sdm-attrib{right:4%;left:4%;max-width:92%;text-align:center;bottom:2.6%;font-size:2.05cqw}
+  .sdm-attrib{position:absolute;right:2.5%;bottom:0.55%;font-size:0.86cqw;color:rgba(255,255,255,0.68);text-shadow:0 1px 4px rgba(0,0,0,0.85);z-index:4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:65%}
+  .sdm-caption{bottom:5.8%}
+  @media (max-width:640px){.sdm-caption{bottom:10.5%}.sdm-attrib{left:3%;right:3%;max-width:94%;text-align:center;font-size:8px;bottom:1%}}
+  .sdm-stage.is-vertical .sdm-attrib{right:4%;left:4%;max-width:92%;text-align:center;bottom:1.25%;font-size:1.95cqw}
   `;
 }
 
@@ -734,7 +761,9 @@ export function renderMotionStageHtml(scenes, t, {
     const sweepLeft = (((u * 24) % 160) - 35).toFixed(1);
     const livePulse = (0.62 + 0.38 * Math.sin(u * 4.5)).toFixed(3);
     // Localized kicker by UI lang (no slide-deck "02 / 06" counter or progress bar)
-    const kicker = getTemplateLabel(scene.type, lang);
+    const kicker = scene.type === 'quote' && !scene.isVerbatim
+      ? getTemplateLabel('gist', lang)
+      : getTemplateLabel(scene.type, lang);
     const transformCss = inlineCard ? `translateY(${ty}px)` : (isVertical ? `translateY(${ty}px)` : `translateX(-50%) translateY(${ty}px)`);
 
     if (!inlineCard) {
@@ -743,7 +772,7 @@ export function renderMotionStageHtml(scenes, t, {
 
     cardHtml = `
       <div class="sdm-card${inlineCard ? ' is-inline' : ''} is-style-${cardStyle}${fontCls}" style="opacity:${alpha.toFixed(3)};transform:${transformCss};border-color:${c}66">
-        <div class="sdm-ambient" style="left:${sweepLeft}%"></div>
+        <div class="sdm-ambient-wrap"><div class="sdm-ambient" style="left:${sweepLeft}%"></div></div>
         <div class="sdm-eyebrow"><i class="sdm-live-dot" style="background:${c};opacity:${livePulse}"></i><span>${esc(kicker)}</span></div>
         <div class="sdm-body">${renderCardBody(scene, u, dur, isVertical, lang, exitFade)}</div>
         ${scene.sourceNote ? `<div class="sdm-src">${esc(scene.sourceNote)}</div>` : ''}
