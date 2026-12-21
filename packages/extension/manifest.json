@@ -4,7 +4,7 @@
   "version": "0.2.0",
   "description": "Open the current YouTube video in your local subdrop app (zero overlay on the player).",
   "permissions": ["activeTab", "storage"],
-  "host_permissions": ["http://127.0.0.1:8830/*"],
+  "host_permissions": ["http://127.0.0.1:*/*"],
   "background": {
     "service_worker": "background.js"
   },

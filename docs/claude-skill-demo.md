@@ -1,29 +1,26 @@
-# Claude Code Skill & Review MCP Transcript
+# Real `claude -p` R9 MCP Round-Trip Log
 
-Captured from a real `claude -p` session using the `subdrop` MCP server (`2026-12-21`, `45.5 s`, exit code `0`, NASA public-domain footage only).
+Recorded locally on **NASA public-domain footage** (`https://www.youtube.com/watch?v=IwZVXmQdX1E`) using the **R9 kordoc-style MCP server** (zero AI inside `subdrop`).
 
-## Tools Called
+- **Elapsed:** `20.2 s` (`claude -p --model sonnet`)
+- **Result verified on disk:** `26/26` cues translated back via `save_translation`, `2028` preserved, `summary_ko.json` + `outline.txt` saved via `save_summary`.
 
-1. `ToolSearch` — `{"query":"select:mcp__subdrop__subtitle_video,mcp__subdrop__summarize_video,mcp__subdrop__get_due_reviews,mcp__subdrop__quiz_video"}`
-2. `mcp__subdrop__subtitle_video` — `{"urlOrPath":"https://www.youtube.com/watch?v=IwZVXmQdX1E","targetLang":"ko"}`
-3. `mcp__subdrop__get_due_reviews` — `{}`
-4. `mcp__subdrop__quiz_video` — `{"limit":3}`
-5. `mcp__subdrop__summarize_video` — `{"projectId":"sd_8e3042a607a8","uiLang":"en"}`
+## Prompt
 
-## Output
+```text
+Using the subdrop MCP tools on project "nasa-raw":
+1. Call list_library and get_transcript (projectId: "nasa-raw", format: "json").
+2. Translate ALL 26 cues naturally into Korean and call save_translation (projectId: "nasa-raw", targetLang: "ko", items: [...]). Preserve "2028" and proper company names.
+3. Call save_summary (projectId: "nasa-raw", uiLang: "ko", threeLines, keyPoints, chapters, quotes, actionItems) grounded strictly in the transcript timestamps.
+4. Reply with a concise summary of what you saved, including the exact coveragePct returned by save_translation and when Phase 1 ends.
+```
 
-**(a) Study notes: NASA Moon Base: The First Six Months**
-- **[00:05]** The U.S. is returning to the Moon to build a lunar base. NASA selected Blue Origin, Astrolab and Lunar Outpost [00:09]. Astrobotic, Firefly and Intuitive Machines are congratulated as base elements near the finish line [00:13].
-- **[00:26]** Phase 1 runs through 2028 [00:36]. It aims to reach the Moon reliably, test new technology and start building infrastructure, learning as it goes.
-- **[00:50]** Uncrewed landers and rovers will establish an enduring presence on the lunar surface. U.S. astronauts return to the surface [00:41], and the message is "no aim too high, no journey too far" [00:45].
+## Claude Output
 
-**(b) Due reviews:** 2.
-- "getting to the moon reliably" [00:26]
-- "enduring presence" [00:53]
+`nasa-raw`의 번역과 요약을 모두 저장했습니다.
 
-**(c) Quiz prompts** (answers are the Korean lines)
-1. "This is the moment where we should all start believing again." Give the Korean. [00:01]
-2. "Now bound for the Moon." Give the Korean. [00:03]
-3. "America is returning to the Moon to build a Moon Base." Give the Korean. [00:05]
+- **번역:** 26개 큐를 한국어로 번역해 저장했습니다. `save_translation`이 돌려준 `coveragePct`는 **100**입니다(적용 26/26, 누락 없음). "2028"과 회사명(블루 오리진, 애스트롤랩, 루나 아웃포스트, 애스트로보틱, 파이어플라이, 인튜이티브 머신스)은 그대로 살렸습니다.
+- **요약:** 한국어(`uiLang: ko`)로 저장했습니다. 세 줄 요약 3개, 핵심 포인트 6개, 챕터 4개, 인용구 2개, 실행 항목 2개입니다. 모두 트랜스크립트 타임스탬프를 근거로 했습니다.
+- **Phase 1 종료 시점:** **2028년**입니다. 25.78~36.36초 구간에서 "지금부터 2028년까지"라고 말합니다.
 
-The `subtitle_video` call wrote no files (`writtenFiles` was empty). Only the notes above came back.
+라이브러리에는 같은 영상의 `nasa-moon-base`도 있습니다. 이미 100% 번역된 상태라 손대지 않았습니다.

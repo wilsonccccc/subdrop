@@ -18,29 +18,31 @@ import {
   sanitizePublicProject,
   sendMediaFile,
 } from '../security.mjs';
-import { validateMotionDoc } from '../../packages/core/src/motion-stage.mjs';
 import {
-  answerProjectQuestion,
-  buildLayeredSummary,
   buildReaderDocument,
   cuesToAss,
   cuesToSrt,
   cuesToVtt,
   formatDocumentExportHtml,
   formatReaderMarkdown,
+  readSavedSummary,
   renderHtmlToPdf,
 } from '../engine/documents.mjs';
-import { generateMotionScenePlan, regenerateSingleMotionScene } from '../engine/motion-plan.mjs';
 import { scoreShadowingAttempt } from '../engine/review.mjs';
 import {
   enqueueBurnExport,
-  enqueueMotionExport,
   enqueueProjectPipeline,
   execCmd,
   fetchSourceMetadata,
   retryProjectPipeline,
   subscribeProjectEvents,
 } from '../engine/pipeline.mjs';
+import {
+  computeTranslationCoverage,
+  normalizeCueIds,
+  validateAndApplyTranslation,
+  validateAndBuildSummary,
+} from '../engine/validate.mjs';
 import { defaultJobQueue } from '../engine/queue.mjs';
 import { resolveSourceInput } from '../engine/sources.mjs';
 import {
@@ -162,23 +164,22 @@ export function createProjectsRouter(db) {
     res.status(201).json({ project: sanitizePublicProject(created) });
   });
 
-  // Import previously exported studydoc.json (with strict validation of motion.json — VERIFY A12)
+  // Import previously exported studydoc.json / transcript.json
   router.post('/import', (req, res) => {
     const body = req.body || {};
     const title = String(body.project?.title || body.title || 'Imported Study').trim().slice(0, 140);
-    const cues = Array.isArray(body.cues) ? body.cues.slice(0, 10000).map((c) => ({
+    const cues = Array.isArray(body.cues) ? normalizeCueIds(body.cues.slice(0, 10000).map((c) => ({
       start: Math.max(0, Number(c?.start || 0)),
       end: Math.max(0, Number(c?.end || c?.start || 0)),
       ko: String(c?.ko || '').slice(0, 500),
       en: String(c?.en || '').slice(0, 500),
-    })) : [];
+    }))) : [];
     if (!cues.length) {
       return res.status(400).json({ error: 'Import JSON must contain at least one cue.' });
     }
     const rightsType = ALLOWED_RIGHTS_TYPES.includes(body.project?.rights_type) ? body.project.rights_type : 'personal_study';
     const duration = Math.max(Number(body.project?.duration || 0), Number(cues.at(-1)?.end || 60));
     const targetLang = VALID_LANG_CODES.has(body.project?.target_lang) ? body.project.target_lang : 'ko';
-    const motion = validateMotionDoc(body.motion || [], { duration, maxScenes: 24 });
 
     const cfg = getServerConfig();
     const { jobsDir } = ensureDataDirs(cfg.dataDir);
@@ -189,7 +190,6 @@ export function createProjectsRouter(db) {
     const meta = { title, channel: String(body.project?.channel || 'Imported').slice(0, 80), duration, sourceLang: 'auto', targetLang };
     fs.writeFileSync(path.join(workDir, 'meta.json'), JSON.stringify(meta, null, 2), 'utf8');
     fs.writeFileSync(path.join(workDir, 'subs.json'), JSON.stringify({ id: projectId, meta, cues }, null, 1), 'utf8');
-    fs.writeFileSync(path.join(workDir, 'motion.json'), JSON.stringify(motion, null, 2), 'utf8');
     fs.writeFileSync(path.join(workDir, 'subtitles.srt'), cuesToSrt(cues, 'koen'), 'utf8');
     fs.writeFileSync(path.join(workDir, 'subtitles.vtt'), cuesToVtt(cues, 'koen'), 'utf8');
     const chapters = Array.isArray(body.doc?.chapters) ? body.doc.chapters : [];
@@ -232,28 +232,25 @@ export function createProjectsRouter(db) {
       targetLang: row.target_lang,
     });
     const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    const cues = Array.isArray(subs?.cues) ? subs.cues : [];
+    const cues = normalizeCueIds(Array.isArray(subs?.cues) ? subs.cues : []);
     const outlinePath = path.join(row.work_dir, 'outline.txt');
     const outlineText = fs.existsSync(outlinePath) ? fs.readFileSync(outlinePath, 'utf8') : '';
     const readerDoc = buildReaderDocument({ project: row, meta, cues, outlineText, targetLang: row.target_lang || uiLang });
-    const motionRaw = readJsonSafe(path.join(row.work_dir, 'motion.json'), []);
-    const motion = validateMotionDoc(motionRaw, { duration: Math.max(20, Number(meta?.duration || row.duration || 60)) });
     const notes = listProjectNotes(db, row.id);
     const quality = readJsonSafe(path.join(row.work_dir, 'quality_report.json'), null);
+    const coverage = computeTranslationCoverage(cues, row.target_lang || 'ko');
+    const hasSummary = Boolean(readSavedSummary({ project: row, cues, uiLang }));
 
     let stageTimings = {};
     try { stageTimings = JSON.parse(row.stage_timings_json || '{}'); } catch {}
 
-    const hasExport16 = fs.existsSync(path.join(row.work_dir, 'motion_mix_16x9.mp4'));
-    const hasExport9 = fs.existsSync(path.join(row.work_dir, 'motion_mix_9x16.mp4'));
     const hasBurnMp4 = fs.existsSync(path.join(row.work_dir, 'subtitled_burn.mp4'));
 
     res.json({
-      project: { ...sanitizePublicProject(row), stageTimings, hasExport16, hasExport9, hasBurnMp4 },
+      project: { ...sanitizePublicProject(row), stageTimings, hasBurnMp4, coverage, hasSummary },
       meta,
       cues,
       readerDoc,
-      motion,
       notes,
       quality,
     });
@@ -355,60 +352,49 @@ export function createProjectsRouter(db) {
     });
   });
 
-  // Summary (read-only GET; refresh is POST per VERIFY A13)
-  router.get('/:id/summary', async (req, res) => {
+  // Summary (read-only GET; saved deterministically by user's Claude via MCP or PUT /:id/summary)
+  router.get('/:id/summary', (req, res) => {
     const row = loadProject(req, res);
     if (!row) return;
     const uiLang = String(req.query.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
-    const meta = readJsonSafe(path.join(row.work_dir, 'meta.json'), { title: row.title, duration: row.duration });
     const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    const outlinePath = path.join(row.work_dir, 'outline.txt');
-    const outlineText = fs.existsSync(outlinePath) ? fs.readFileSync(outlinePath, 'utf8') : '';
-    const summary = await buildLayeredSummary({
-      project: row,
-      meta,
-      cues: subs?.cues || [],
-      outlineText,
-      glossary: row.glossary_text,
-      refresh: false,
-      uiLang,
-    });
+    const summary = readSavedSummary({ project: row, cues: subs?.cues || [], uiLang });
     res.json({ summary });
   });
 
-  router.post('/:id/summary/refresh', async (req, res) => {
+  router.put('/:id/summary', (req, res) => {
     const row = loadProject(req, res);
     if (!row) return;
-    const uiLang = String(req.body?.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
-    const meta = readJsonSafe(path.join(row.work_dir, 'meta.json'), { title: row.title, duration: row.duration });
-    const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    const outlinePath = path.join(row.work_dir, 'outline.txt');
-    const outlineText = fs.existsSync(outlinePath) ? fs.readFileSync(outlinePath, 'utf8') : '';
-    const summary = await buildLayeredSummary({
-      project: row,
-      meta,
+    const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [], meta: {} });
+    const built = validateAndBuildSummary(req.body || {}, {
       cues: subs?.cues || [],
-      outlineText,
-      glossary: row.glossary_text,
-      refresh: true,
-      uiLang,
+      duration: subs?.meta?.duration || row.duration || 60,
+      uiLang: req.body?.uiLang || row.target_lang || 'ko',
     });
-    res.json({ summary });
+    if (!built.ok) return res.status(400).json({ error: built.error });
+    fs.writeFileSync(path.join(row.work_dir, `summary_${built.lang}.json`), JSON.stringify(built.summary, null, 1), 'utf8');
+    if (built.outlineText) fs.writeFileSync(path.join(row.work_dir, 'outline.txt'), built.outlineText, 'utf8');
+    db.prepare(`UPDATE projects SET updated_at = datetime('now') WHERE id = ?`).run(row.id);
+    res.json({ ok: true, summary: readSavedSummary({ project: row, cues: subs?.cues || [], uiLang: built.lang }) });
   });
 
-  router.post('/:id/ask', async (req, res) => {
+  router.put('/:id/translation', (req, res) => {
     const row = loadProject(req, res);
     if (!row) return;
-    const question = String(req.body?.question || '').trim();
-    const uiLang = String(req.body?.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
-    const meta = readJsonSafe(path.join(row.work_dir, 'meta.json'), { title: row.title, duration: row.duration });
-    const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    try {
-      const answer = await answerProjectQuestion({ question, meta, cues: subs?.cues || [], uiLang });
-      res.json(answer);
-    } catch (err) {
-      res.status(502).json({ error: err?.message || 'Q&A failed.' });
-    }
+    const subsPath = path.join(row.work_dir, 'subs.json');
+    const subs = readJsonSafe(subsPath, { id: row.id, meta: {}, cues: [] });
+    const targetLang = String(req.body?.targetLang || row.target_lang || 'ko');
+    const out = validateAndApplyTranslation(subs.cues || [], req.body?.items || [], {
+      targetLang,
+      allowPartial: Boolean(req.body?.allowPartial),
+    });
+    if (!out.ok) return res.status(400).json({ error: out.error, report: out.report });
+    fs.writeFileSync(subsPath, JSON.stringify({ ...subs, cues: out.cues }, null, 1), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.srt'), cuesToSrt(out.cues, row.subtitle_style || 'koen'), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.vtt'), cuesToVtt(out.cues, row.subtitle_style || 'koen'), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.ass'), cuesToAss(out.cues, { title: row.title, style: row.subtitle_style || 'koen' }), 'utf8');
+    db.prepare(`UPDATE projects SET target_lang = ?, updated_at = datetime('now') WHERE id = ?`).run(targetLang, row.id);
+    res.json({ ok: true, ...out.report });
   });
 
   // Notes CRUD
@@ -480,54 +466,6 @@ export function createProjectsRouter(db) {
     res.json({ ok: true, cue: subs.cues[idx] });
   });
 
-  // Motion-Graphics Mix API
-  router.get('/:id/motion', (req, res) => {
-    const row = loadProject(req, res);
-    if (!row) return;
-    const raw = readJsonSafe(path.join(row.work_dir, 'motion.json'), []);
-    const scenes = validateMotionDoc(raw, { duration: Math.max(20, Number(row.duration || 60)) });
-    res.json({ scenes, canExport: row.rights_type !== 'personal_study', rightsType: row.rights_type });
-  });
-
-  router.put('/:id/motion', (req, res) => {
-    const row = loadProject(req, res);
-    if (!row) return;
-    const scenes = validateMotionDoc(req.body?.scenes ?? req.body, {
-      duration: Math.max(20, Number(row.duration || 60)),
-      maxScenes: 24,
-    });
-    fs.writeFileSync(path.join(row.work_dir, 'motion.json'), JSON.stringify(scenes, null, 2), 'utf8');
-    res.json({ ok: true, scenes });
-  });
-
-  router.post('/:id/motion/generate', async (req, res) => {
-    const row = loadProject(req, res);
-    if (!row) return;
-    const meta = readJsonSafe(path.join(row.work_dir, 'meta.json'), { title: row.title, duration: row.duration });
-    const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    const lang = String(req.body?.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
-    const scenes = await generateMotionScenePlan({ meta, cues: subs?.cues || [], lang });
-    fs.writeFileSync(path.join(row.work_dir, 'motion.json'), JSON.stringify(scenes, null, 2), 'utf8');
-    res.json({ ok: true, scenes });
-  });
-
-  // R6 #5: Regenerate a single motion-graphics scene in place
-  router.post('/:id/motion/remake/:sceneId', async (req, res) => {
-    const row = loadProject(req, res);
-    if (!row) return;
-    const meta = readJsonSafe(path.join(row.work_dir, 'meta.json'), { title: row.title, duration: row.duration });
-    const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    const raw = readJsonSafe(path.join(row.work_dir, 'motion.json'), []);
-    const scenes = validateMotionDoc(raw, { duration: Math.max(20, Number(meta?.duration || row.duration || 60)) });
-    const idx = scenes.findIndex((s) => s.id === req.params.sceneId);
-    if (idx < 0) return res.status(404).json({ error: 'Scene not found.' });
-    const lang = String(req.body?.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
-    const nextScene = await regenerateSingleMotionScene({ meta, cues: subs?.cues || [], scene: scenes[idx], lang });
-    scenes[idx] = nextScene;
-    fs.writeFileSync(path.join(row.work_dir, 'motion.json'), JSON.stringify(scenes, null, 2), 'utf8');
-    res.json({ ok: true, scene: nextScene, scenes });
-  });
-
   // R6 #2: Local-only Shadowing mode check (Whisper compares recorded audio vs original line; temp files always deleted)
   const shadowCfg = getServerConfig();
   ensureDataDirs(shadowCfg.dataDir);
@@ -542,7 +480,6 @@ export function createProjectsRouter(db) {
         if (req.file?.path) try { fs.rmSync(req.file.path, { force: true }); } catch {}
         return res.status(400).json({ error: 'expectedText is required.' });
       }
-      // Deterministic mock fallback for automated tests (when spokenOverride is provided in test mode)
       if (process.env.NODE_ENV === 'test' && typeof req.body?.spokenText === 'string') {
         if (req.file?.path) try { fs.rmSync(req.file.path, { force: true }); } catch {}
         return res.json(scoreShadowingAttempt(expectedText, req.body.spokenText));
@@ -574,45 +511,7 @@ export function createProjectsRouter(db) {
     });
   });
 
-  router.post('/:id/motion/export', (req, res) => {
-    const row = loadProject(req, res);
-    if (!row) return;
-    // Server-side rights gate (R6 LEGAL)
-    if (row.rights_type === 'personal_study') {
-      return res.status(403).json({
-        error: 'Export is disabled for personal-study sources. Switch to in-app preview, or use a video you own or have a license for.',
-      });
-    }
-    const aspect = String(req.body?.aspect || '16:9');
-    if (!['16:9', '9:16'].includes(aspect)) {
-      return res.status(400).json({ error: 'aspect must be 16:9 or 9:16.' });
-    }
-    const lang = String(req.body?.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
-    try {
-      void enqueueMotionExport(db, row.id, { aspect, lang }).catch(() => {});
-      res.status(202).json({ ok: true, aspect, status: 'queued' });
-    } catch (err) {
-      res.status(err?.status || 400).json({ error: err?.message || 'Export failed.' });
-    }
-  });
-
-  router.get('/:id/motion/download/:aspect', (req, res) => {
-    const row = loadProject(req, res);
-    if (!row) return;
-    if (row.rights_type === 'personal_study') {
-      return res.status(403).json({ error: 'Export is disabled for personal-study sources.' });
-    }
-    const aspect = req.params.aspect;
-    if (aspect !== '16x9' && aspect !== '9x16') {
-      return res.status(400).json({ error: 'Invalid export variant.' });
-    }
-    const filePath = safeJoin(row.work_dir, `motion_mix_${aspect}.mp4`);
-    if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Export file not ready.' });
-    res.setHeader('Content-Disposition', `attachment; filename="${row.id}-${aspect}.mp4"`);
-    sendMediaFile(req, res, filePath, 'video/mp4');
-  });
-
-  // Restored rights-gated subtitle burn-in MP4 export
+  // Caption-only subtitle burn-in MP4 export (rights-gated; motion graphics done by user's Claude via docs/motion-guideline.md)
   router.post('/:id/burn', (req, res) => {
     const row = loadProject(req, res);
     if (!row) return;

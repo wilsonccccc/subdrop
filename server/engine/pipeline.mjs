@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -13,18 +12,9 @@ import {
   safeJoin,
   validateSafeHttpUrl,
 } from '../security.mjs';
-import { validateMotionDoc } from '../../packages/core/src/motion-stage.mjs';
 import { fetchYoutubeCaptionsFast } from './captions.mjs';
-import {
-  buildLayeredSummary,
-  buildReaderDocument,
-  cuesToSrt,
-  cuesToVtt,
-  generateFullOutline,
-} from './documents.mjs';
-import { exportBurnedSubtitlesMp4, exportMotionMixMp4 } from './motion-export.mjs';
-import { generateMotionScenePlan } from './motion-plan.mjs';
-import { getEffectiveSttConfig } from './providers/index.mjs';
+import { exportBurnedSubtitlesMp4 } from './caption-export.mjs';
+import { buildReaderDocument, cuesToAss, cuesToSrt, cuesToVtt } from './documents.mjs';
 import { normalizeAndAuditCues } from './quality.mjs';
 import { defaultJobQueue } from './queue.mjs';
 import {
@@ -34,9 +24,9 @@ import {
   resolveSourceInput,
 } from './sources.mjs';
 import { buildSourceAttribution } from './study.mjs';
-import { buildIncrementalSubs, processTranscriptBatch } from './study_fast.mjs';
+import { normalizeCueIds } from './validate.mjs';
 
-const eventSubscribers = new Map(); // projectId -> Set(res)
+const eventSubscribers = new Map();
 
 export function subscribeProjectEvents(projectId, handler) {
   let set = eventSubscribers.get(projectId);
@@ -141,9 +131,7 @@ export async function downloadDirectMedia(rawUrl, outPath, {
         curUrl = new URL(loc, safeUrl).toString();
         continue;
       }
-      if (!res.ok || !res.body) {
-        throw new Error(`Direct media HTTP ${res.status}`);
-      }
+      if (!res.ok || !res.body) throw new Error(`Direct media HTTP ${res.status}`);
       const contentLen = Number(res.headers.get('content-length') || 0);
       if (contentLen > limit) {
         throw new Error(`File exceeds maximum allowed download size (${Math.round(limit / 1024 / 1024)} MB)`);
@@ -187,7 +175,6 @@ export async function downloadWithFormatFallback({
     return { usedFallback: false, selector };
   } catch (firstErr) {
     if (signal?.aborted) throw firstErr;
-    // Remove leftover .part fragments before retrying with plain ba/b
     try {
       for (const f of fs.readdirSync(workDir)) {
         if (f.endsWith('.part') || f.endsWith('.ytdl')) fs.rmSync(path.join(workDir, f), { force: true });
@@ -264,7 +251,6 @@ export async function prepareAudioAndMeta({
       isAudioOnly: Boolean(resolved.isAudioOnly),
     };
 
-    // Fast path: reuse YouTube manual or original auto-captions (skip audio download & Whisper!)
     if (preferCaptions && resolved.kind === 'youtube' && info) {
       const cap = await fetchYoutubeCaptionsFast({
         url: resolved.canonicalUrl,
@@ -282,7 +268,6 @@ export async function prepareAudioAndMeta({
       }
     }
 
-    // Fallback: download original audio track using resilient selector (never exact format_id!)
     const audioSelector = buildAudioFormatSelector(meta.sourceLang);
     await downloadWithFormatFallback({
       url: resolved.canonicalUrl,
@@ -359,8 +344,12 @@ function updateProjectProgress(db, id, patch) {
   }
 }
 
+/**
+ * Pure deterministic ingest pipeline (R9 kordoc model — ZERO AI/LLM calls inside subdrop!):
+ * download -> YouTube captions or local Whisper -> timed cues JSON with stable integer IDs -> SRT/VTT/ASS.
+ * The user's own Claude then translates/summarizes via MCP tools (`save_translation`, `save_summary`).
+ */
 export async function runProjectPipeline(db, projectId, {
-  providerOverride,
   whisperProviderOverride,
   preferCaptions = true,
   signal,
@@ -379,7 +368,7 @@ export async function runProjectPipeline(db, projectId, {
   updateProjectProgress(db, projectId, {
     status: 'processing',
     stage: 'meta',
-    pct: 5,
+    pct: 10,
     error_msg: '',
     owner_pid: process.pid,
   });
@@ -399,11 +388,10 @@ export async function runProjectPipeline(db, projectId, {
       .map((f) => path.join(workDir, f))
       .find((p) => fs.existsSync(p));
 
-    // Stage 1: Fetch metadata & captions (or download audio)
     if (!sentences) {
       const tMeta = Date.now();
       if (localSourcePath) {
-        let wavPath = path.join(workDir, 'audio.wav');
+        const wavPath = path.join(workDir, 'audio.wav');
         if (!fs.existsSync(wavPath)) {
           await execFn(cfg.ffmpegBin, ['-y', '-i', localSourcePath, '-vn', '-ar', '16000', '-ac', '1', wavPath], { cwd: workDir, signal });
         }
@@ -419,25 +407,19 @@ export async function runProjectPipeline(db, projectId, {
         stamp('downloadSec', tMeta);
         updateProjectProgress(db, projectId, {
           stage: 'transcribe',
-          pct: 16,
+          pct: 30,
           duration: dur,
           sub_source: subSource,
           has_local_video: meta.hasLocalVideo ? 1 : 0,
           stage_timings_json: JSON.stringify(stageTimings),
         });
 
-        // Stage 2: Whisper transcribe (respects stored STT settings safely; OPENAI_STT_* only when provider is openai-stt)
         const tTr = Date.now();
-        const sttCfg = getEffectiveSttConfig();
-        const effSttProv = whisperProviderOverride || sttCfg.provider || cfg.whisperProvider || 'auto';
         const pyEnv = {
           ...process.env,
-          WHISPER_PROVIDER: effSttProv,
-          WHISPER_MODEL: sttCfg.model || cfg.whisperModel,
+          WHISPER_PROVIDER: whisperProviderOverride || cfg.whisperProvider || 'auto',
+          WHISPER_MODEL: cfg.whisperModel,
           SOURCE_LANG: project.source_lang || 'auto',
-          ...(effSttProv === 'openai-stt'
-            ? { OPENAI_STT_BASE_URL: sttCfg.baseUrl, OPENAI_STT_API_KEY: sttCfg.apiKey }
-            : {}),
         };
         const outJson = path.join(workDir, 'sentences.json');
         await execFn(cfg.pythonBin, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'transcribe.py'), wavPath, outJson], { cwd: workDir, env: pyEnv, signal });
@@ -483,18 +465,13 @@ export async function runProjectPipeline(db, projectId, {
           stageTimings.transcribeSec = 0;
           fs.writeFileSync(path.join(workDir, 'sentences.json'), JSON.stringify(sentences), 'utf8');
         } else {
-          updateProjectProgress(db, projectId, { stage: 'transcribe', pct: 18 });
+          updateProjectProgress(db, projectId, { stage: 'transcribe', pct: 35 });
           const tTr = Date.now();
-          const sttCfg = getEffectiveSttConfig();
-          const effSttProv = whisperProviderOverride || sttCfg.provider || cfg.whisperProvider || 'auto';
           const pyEnv = {
             ...process.env,
-            WHISPER_PROVIDER: effSttProv,
-            WHISPER_MODEL: sttCfg.model || cfg.whisperModel,
+            WHISPER_PROVIDER: whisperProviderOverride || cfg.whisperProvider || 'auto',
+            WHISPER_MODEL: cfg.whisperModel,
             SOURCE_LANG: meta.sourceLang || project.source_lang || 'auto',
-            ...(effSttProv === 'openai-stt'
-              ? { OPENAI_STT_BASE_URL: sttCfg.baseUrl, OPENAI_STT_API_KEY: sttCfg.apiKey }
-              : {}),
           };
           const outJson = path.join(workDir, 'sentences.json');
           await execFn(cfg.pythonBin, [path.join(path.dirname(fileURLToPath(import.meta.url)), 'transcribe.py'), prep.wavPath, outJson], { cwd: workDir, env: pyEnv, signal });
@@ -511,210 +488,56 @@ export async function runProjectPipeline(db, projectId, {
       throw new Error('No speech or captions could be extracted from this source.');
     }
 
-    // Write immediate source-only skeleton so Study page renders readable lines right away!
-    const batchSize = cfg.studyBatchSize;
-    const batchOffsets = [];
-    for (let i = 0; i < sentences.length; i += batchSize) batchOffsets.push(i);
-    const batchResults = new Map();
-
-    // Load any cached batch results for resume
-    for (const off of batchOffsets) {
-      const bFile = path.join(workDir, `batch_${off}.json`);
-      const cached = readJsonSafe(bFile, null);
-      if (cached && Array.isArray(cached.cues) && cached.cues.length) {
-        batchResults.set(off, cached);
-      }
-    }
-
-    const writeIncremental = () => {
-      const inc = buildIncrementalSubs({
-        sentences,
-        batchOffsets,
-        batchResults,
-        targetLang: project.target_lang || 'ko',
-      });
-      fs.writeFileSync(path.join(workDir, 'subs.json'), JSON.stringify({
-        id: projectId,
-        meta,
-        cues: inc.cues,
-        completedSentences: inc.completedSentences,
-        totalSentences: inc.totalSentences,
-      }), 'utf8');
-      return inc;
-    };
-
-    const initialInc = writeIncremental();
-    updateProjectProgress(db, projectId, {
-      stage: 'translate',
-      pct: 22,
-      done_count: initialInc.completedSentences,
-      total_count: sentences.length,
-      stage_timings_json: JSON.stringify(stageTimings),
+    // Build deterministic timed cues (source lines ready for the user's Claude to translate via save_translation)
+    const srcLang = String(meta.sourceLang || project.source_lang || 'en').toLowerCase();
+    const isSourceKo = srcLang.startsWith('ko');
+    const rawCues = sentences.map((s, idx) => {
+      const txt = String(s.text || s.en || s.ko || '').replace(/\s+/g, ' ').trim();
+      return {
+        id: idx,
+        start: Number(s.start || 0),
+        end: Number(s.end || Number(s.start || 0) + 2),
+        en: isSourceKo ? '' : txt,
+        ko: isSourceKo ? txt : '',
+        si: s.si ?? idx,
+      };
     });
-
-    // Stage 3: Single-pass parallel source-fix + translate + split (LLM_CONCURRENCY workers)
-    const tTrans = Date.now();
-    let totalCorrected = 0;
-    const pendingOffsets = batchOffsets.filter((off) => !batchResults.has(off));
-    let cursor = 0;
-
-    const runWorker = async () => {
-      while (cursor < pendingOffsets.length) {
-        if (signal?.aborted) throw new Error('Job cancelled');
-        const off = pendingOffsets[cursor++];
-        const slice = sentences.slice(off, off + batchSize);
-        const prevSlice = off > 0 ? sentences.slice(Math.max(0, off - 3), off) : [];
-        const prevContext = prevSlice.map((s) => s.text || s.en || '').join(' ');
-
-        const res = await processTranscriptBatch({
-          meta,
-          prevContext,
-          sentences: slice,
-          batchOffset: off,
-          glossary: project.glossary_text || '',
-          targetLang: project.target_lang || 'ko',
-          signal,
-          providerOverride,
-        });
-        totalCorrected += Number(res.correctedCount || 0);
-        batchResults.set(off, res);
-        fs.writeFileSync(path.join(workDir, `batch_${off}.json`), JSON.stringify(res), 'utf8');
-
-        const inc = writeIncremental();
-        if (!stageTimings.firstReadableSec) {
-          stageTimings.firstReadableSec = Number(((Date.now() - tAll) / 1000).toFixed(2));
-        }
-        const elapsedTrans = Math.max(0.5, (Date.now() - tTrans) / 1000);
-        const rate = Math.max(0.1, inc.completedSentences / elapsedTrans);
-        const remaining = Math.max(0, sentences.length - inc.completedSentences);
-        const etaSec = remaining > 0 ? Math.max(1, Math.round(remaining / rate) + 12) : 8;
-        const pct = Math.min(82, Math.round(22 + (inc.completedSentences / Math.max(1, sentences.length)) * 60));
-
-        updateProjectProgress(db, projectId, {
-          stage: 'translate',
-          pct,
-          done_count: inc.completedSentences,
-          total_count: sentences.length,
-          eta_sec: etaSec,
-          stage_timings_json: JSON.stringify(stageTimings),
-        });
-      }
-    };
-
-    await Promise.all(Array.from({ length: Math.min(cfg.llmConcurrency, Math.max(1, pendingOffsets.length)) }, runWorker));
-    stamp('translateSec', tTrans);
-
-    // Final cue assembly + deterministic polish/audit
-    const tPolish = Date.now();
-    const allCues = [];
-    for (const off of batchOffsets) {
-      const b = batchResults.get(off);
-      if (b?.cues) allCues.push(...b.cues);
-    }
-    const audit = normalizeAndAuditCues(allCues, {
+    const audit = normalizeAndAuditCues(rawCues, {
       targetLang: project.target_lang || 'ko',
       sourceLang: meta.sourceLang || 'auto',
       customGlossary: project.glossary_text || '',
     });
-    fs.writeFileSync(path.join(workDir, 'subs.json'), JSON.stringify({ id: projectId, meta, cues: allCues }, null, 1), 'utf8');
-    fs.writeFileSync(path.join(workDir, 'quality_report.json'), JSON.stringify({ ...audit, correctedSentences: totalCorrected }, null, 1), 'utf8');
-    fs.writeFileSync(path.join(workDir, 'subtitles.srt'), cuesToSrt(allCues, project.subtitle_style || 'koen'), 'utf8');
-    fs.writeFileSync(path.join(workDir, 'subtitles.vtt'), cuesToVtt(allCues, project.subtitle_style || 'koen'), 'utf8');
-    stamp('polishSec', tPolish);
+    const cues = normalizeCueIds(rawCues);
 
-    // Stage 4: Outline, Summary, and Motion-Graphics scene plan ALL run in 3-way PARALLEL (R5 #7)!
-    updateProjectProgress(db, projectId, {
-      stage: 'summarize',
-      pct: 84,
-      done_count: sentences.length,
-      total_count: sentences.length,
-      eta_sec: 15,
-      stage_timings_json: JSON.stringify(stageTimings),
+    fs.writeFileSync(path.join(workDir, 'subs.json'), JSON.stringify({ id: projectId, meta, cues }, null, 1), 'utf8');
+    fs.writeFileSync(path.join(workDir, 'quality_report.json'), JSON.stringify(audit, null, 1), 'utf8');
+    fs.writeFileSync(path.join(workDir, 'subtitles.srt'), cuesToSrt(cues, project.subtitle_style || 'koen'), 'utf8');
+    fs.writeFileSync(path.join(workDir, 'subtitles.vtt'), cuesToVtt(cues, project.subtitle_style || 'koen'), 'utf8');
+    fs.writeFileSync(path.join(workDir, 'subtitles.ass'), cuesToAss(cues, { title: meta.title || project.title, style: project.subtitle_style || 'koen' }), 'utf8');
+
+    const latestRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+    const readerDoc = buildReaderDocument({
+      project: { ...latestRow, status: 'completed' },
+      meta,
+      cues,
+      outlineText: '',
+      targetLang: project.target_lang || 'ko',
     });
 
-    const tPar = Date.now();
-    const latestRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
-    const targetLang = project.target_lang || 'ko';
-    const langKey = String(targetLang).toLowerCase().startsWith('en') ? 'en' : 'ko';
-
-    const outlinePromise = (async () => {
-      const t0 = Date.now();
-      const text = await generateFullOutline({
-        meta,
-        cues: allCues,
-        targetLang,
-        providerOverride,
-        signal,
-      });
-      stageTimings.outlineSec = Number(((Date.now() - t0) / 1000).toFixed(2));
-      fs.writeFileSync(path.join(workDir, 'outline.txt'), text, 'utf8');
-      const doc = buildReaderDocument({
-        project: { ...latestRow, status: 'completed' },
-        meta,
-        cues: allCues,
-        outlineText: text,
-        targetLang,
-      });
-      return { outlineText: text, readerDoc: doc };
-    })();
-
-    const summaryPromise = (async () => {
-      const tSum = Date.now();
-      const res = await buildLayeredSummary({
-        project: { ...latestRow, status: 'completed' },
-        meta,
-        cues: allCues,
-        outlineText: '',
-        glossary: project.glossary_text || '',
-        refresh: true,
-        providerOverride,
-        uiLang: targetLang,
-      });
-      stageTimings.summarySec = Number(((Date.now() - tSum) / 1000).toFixed(2));
-      return res;
-    })();
-
-    const motionPromise = (async () => {
-      const t0 = Date.now();
-      const scenes = await generateMotionScenePlan({
-        meta,
-        cues: allCues,
-        lang: targetLang,
-        providerOverride,
-        signal,
-      });
-      stageTimings.motionPlanSec = Number(((Date.now() - t0) / 1000).toFixed(2));
-      return scenes;
-    })();
-
-    const [{ outlineText: finalOutline, readerDoc }, _sumRes, motionScenes] = await Promise.all([outlinePromise, summaryPromise, motionPromise]);
-    // Stamp final outline hash onto cached summary so N3 cache invalidation remains exact
-    const sumPath = path.join(workDir, `summary_${langKey}.json`);
-    if (fs.existsSync(sumPath)) {
-      const savedSum = readJsonSafe(sumPath, null);
-      if (savedSum) {
-        const outlineHash = crypto.createHash('sha1').update(String(finalOutline || '')).digest('hex').slice(0, 8);
-        savedSum.signature = `v2:${langKey}:${allCues.length}:${outlineHash}`;
-        fs.writeFileSync(sumPath, JSON.stringify(savedSum, null, 1), 'utf8');
-      }
-    }
-    fs.writeFileSync(path.join(workDir, 'motion.json'), JSON.stringify(validateMotionDoc(motionScenes, { duration: meta.duration || 60 }), null, 2), 'utf8');
-    stamp('chaptersAndMotionSec', tPar);
     stageTimings.totalSec = Number(((Date.now() - tAll) / 1000).toFixed(2));
-
     updateProjectProgress(db, projectId, {
       status: 'completed',
       stage: 'done',
       pct: 100,
-      done_count: sentences.length,
-      total_count: sentences.length,
+      done_count: cues.length,
+      total_count: cues.length,
       eta_sec: 0,
       owner_pid: null,
       stage_timings_json: JSON.stringify(stageTimings),
       error_msg: '',
     });
 
-    return { projectId, cuesCount: allCues.length, chaptersCount: readerDoc.chapters.length, motionScenes: motionScenes.length, stageTimings };
+    return { projectId, cuesCount: cues.length, chaptersCount: readerDoc.chapters.length, subSource, stageTimings };
   } catch (err) {
     const cancelled = signal?.aborted || /Job cancelled/i.test(err?.message || '');
     const classified = classifyDownloadError(err?.message || '', 'en');
@@ -743,78 +566,7 @@ export async function retryProjectPipeline(db, projectId, opts = {}) {
 }
 
 /**
- * Exports motion-graphics mixed MP4 through the shared JobQueue lock (VERIFY A16).
- * Enforces rights gate strictly: personal_study sources are rejected.
- */
-export function enqueueMotionExport(db, projectId, { aspect = '16:9', lang = 'ko', fps = 24 } = {}) {
-  if (!['16:9', '9:16'].includes(aspect)) {
-    throw new Error('Aspect ratio must be 16:9 or 9:16.');
-  }
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
-  if (!project) throw new Error('Project not found.');
-  if (project.rights_type === 'personal_study') {
-    const err = new Error('Export is disabled for personal-study sources. In-app preview only.');
-    err.status = 403;
-    throw err;
-  }
-  const statusCol = aspect === '9:16' ? 'export_9x16_status' : 'export_16x9_status';
-  db.prepare(`UPDATE projects SET ${statusCol} = 'queued', export_error = '', updated_at = datetime('now') WHERE id = ?`).run(projectId);
-
-  return defaultJobQueue.withProjectLock(projectId, async (signal) => {
-    try {
-      db.prepare(`UPDATE projects SET ${statusCol} = 'processing', owner_pid = ?, updated_at = datetime('now') WHERE id = ?`).run(process.pid, projectId);
-      const latest = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
-      const workDir = latest.work_dir;
-      let sourceVideoPath = ['source.mp4', 'source.mov', 'source.webm', 'source.mkv']
-        .map((f) => path.join(workDir, f))
-        .find((p) => fs.existsSync(p));
-
-      if (!sourceVideoPath && latest.source_url && !latest.source_url.startsWith('upload://')) {
-        const cfg = getServerConfig();
-        await downloadWithFormatFallback({
-          url: latest.source_url,
-          workDir,
-          selector: buildVideoFormatSelector(),
-          outTemplate: 'source.%(ext)s',
-          signal,
-          cfg,
-        });
-        sourceVideoPath = ['source.mp4', 'source.mov', 'source.webm', 'source.mkv']
-          .map((f) => path.join(workDir, f))
-          .find((p) => fs.existsSync(p));
-      }
-      if (!sourceVideoPath) throw new Error('No local video file available to export.');
-
-      const subs = readJsonSafe(path.join(workDir, 'subs.json'), { cues: [] });
-      const scenes = readJsonSafe(path.join(workDir, 'motion.json'), []);
-      const outName = aspect === '9:16' ? 'motion_mix_9x16.mp4' : 'motion_mix_16x9.mp4';
-      const outMp4Path = safeJoin(workDir, outName);
-      const attribution = latest.attribution || buildSourceAttribution(latest, lang);
-
-      const res = await exportMotionMixMp4({
-        sourceVideoPath,
-        outMp4Path,
-        scenes,
-        cues: subs?.cues || [],
-        aspect,
-        lang,
-        attribution,
-        fps,
-        signal,
-        onProgress: (ev) => emitProjectEvent(projectId, { type: 'export', aspect, ...ev }),
-      });
-
-      db.prepare(`UPDATE projects SET ${statusCol} = 'done', has_local_video = 1, owner_pid = NULL, updated_at = datetime('now') WHERE id = ?`).run(projectId);
-      return res;
-    } catch (err) {
-      db.prepare(`UPDATE projects SET ${statusCol} = 'failed', export_error = ?, owner_pid = NULL, updated_at = datetime('now') WHERE id = ?`).run(String(err?.message || err).slice(0, 300), projectId);
-      throw err;
-    }
-  });
-}
-
-/**
- * Restored subtitle burn-in MP4 export through the shared JobQueue lock (rights-gated!).
+ * Subtitle burn-in MP4 export (caption-only, rights-gated).
  */
 export function enqueueBurnExport(db, projectId, { aspect = '16:9', lang = 'ko' } = {}) {
   if (!['16:9', '9:16'].includes(aspect)) throw new Error('Aspect ratio must be 16:9 or 9:16.');
@@ -856,7 +608,6 @@ export function enqueueBurnExport(db, projectId, { aspect = '16:9', lang = 'ko' 
         outMp4Path,
         cues: subs?.cues || [],
         aspect,
-        lang,
         attribution,
         signal,
         onProgress: (ev) => emitProjectEvent(projectId, { type: 'burn', ...ev }),
@@ -870,9 +621,6 @@ export function enqueueBurnExport(db, projectId, { aspect = '16:9', lang = 'ko' 
   });
 }
 
-/**
- * Cleans up leftover temporary fragments while skipping active jobs and parsing UTC safely (VERIFY A18).
- */
 export function cleanupTempArtifacts(db, { maxAgeMs = 60 * 60 * 1000 } = {}) {
   const active = defaultJobQueue.activeIds();
   const rows = db.prepare('SELECT id, work_dir, owner_pid, updated_at FROM projects').all();
@@ -884,7 +632,7 @@ export function cleanupTempArtifacts(db, { maxAgeMs = 60 * 60 * 1000 } = {}) {
     if (now - parseSqliteUtc(row.updated_at) < maxAgeMs) continue;
     if (!row.work_dir || !fs.existsSync(row.work_dir)) continue;
     for (const f of fs.readdirSync(row.work_dir)) {
-      if (f.startsWith('.mg_export_') || f.startsWith('.burn_export_') || f === '.chunks' || f.endsWith('.part') || f.startsWith('src_audio.')) {
+      if (f.startsWith('.burn_export_') || f === '.chunks' || f.endsWith('.part') || f.startsWith('src_audio.')) {
         try {
           fs.rmSync(safeJoin(row.work_dir, f), { recursive: true, force: true });
           removed++;

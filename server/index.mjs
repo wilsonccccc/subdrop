@@ -113,6 +113,7 @@ export function createApp({ db: customDb, dataDir, port } = {}) {
   app.use('/api/projects', createProjectsRouter(db));
   app.use('/api/library', createLibraryRouter(db));
   app.use('/api/ai', createAiRouter());
+  app.use('/api', createAiRouter());
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Not Found' });

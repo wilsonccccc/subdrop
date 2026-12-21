@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { readJsonSafe } from '../security.mjs';
 import { escHtml, formatTs } from './documents.mjs';
-import { generateWithProvider, resolveEffectiveAiConfig } from './providers/index.mjs';
 
 export const HIGHLIGHT_COLORS = ['yellow', 'coral', 'mint'];
 
@@ -184,7 +183,7 @@ const MINI_GLOSSARY = {
   방열판: 'heat sink / radiator', 태양광: 'solar power', 궤도: 'orbit',
 };
 
-export async function lookupWordMeaning({ term = '', contextSrc = '', contextDst = '', workDir = '', providerOverride, uiLang = 'ko' } = {}) {
+export async function lookupWordMeaning({ term = '', contextSrc = '', contextDst = '', workDir = '', uiLang = 'ko' } = {}) {
   const isEnUi = String(uiLang || 'ko').toLowerCase().startsWith('en');
   const clean = String(term || '').trim().replace(/^[^\p{L}\p{N}'-]+|[^\p{L}\p{N}'-]+$/gu, '');
   if (!clean) throw new Error(isEnUi ? 'Select a word to look up.' : '단어를 선택해 주세요.');
@@ -194,40 +193,13 @@ export async function lookupWordMeaning({ term = '', contextSrc = '', contextDst
   const key = `${isEnUi ? 'en' : 'ko'}:${clean.toLowerCase()}`;
   if (cache[key]) return { ...cache[key], cached: true };
 
-  const resolved = await resolveEffectiveAiConfig({ providerOverride, task: 'qa' });
-  let result = null;
-  if (resolved.provider !== 'mock') {
-    const prompt = isEnUi
-      ? `Output one line of JSON only:
-Term: "${clean}"
-Context: "${String(contextSrc).slice(0, 200)}"
-{"term":"${clean}","pos":"part of speech","meaning":"concise natural English meaning","note":"short tip"}`
-      : `JSON 한 줄만 출력:
-단어: "${clean}"
-문맥: "${String(contextSrc).slice(0, 200)}"
-{"term":"${clean}","pos":"품사","meaning":"문맥에 맞는 자연스러운 한국어 뜻","note":"짧은 쓰임 힌트"}`;
-    try {
-      const out = await generateWithProvider({ prompt, task: 'qa', providerOverride, timeoutMs: 30000 });
-      const s = out.indexOf('{');
-      const e = out.lastIndexOf('}');
-      if (s >= 0 && e > s) {
-        const parsed = JSON.parse(out.slice(s, e + 1));
-        if (parsed?.meaning) {
-          result = { term: clean, pos: String(parsed.pos || ''), meaning: String(parsed.meaning).trim(), note: String(parsed.note || '').trim() };
-        }
-      }
-    } catch {
-      // fallback below
-    }
-  }
-  if (!result) {
-    result = {
-      term: clean,
-      pos: isEnUi ? 'Term' : '표현',
-      meaning: MINI_GLOSSARY[clean.toLowerCase()] || MINI_GLOSSARY[clean] || (contextDst ? String(contextDst).slice(0, 40) : clean),
-      note: contextSrc ? String(contextSrc).slice(0, 70) : '',
-    };
-  }
+  // R9 kordoc model: deterministic local lookup only (zero in-app LLM calls)
+  const result = {
+    term: clean,
+    pos: isEnUi ? 'Term' : '표현',
+    meaning: MINI_GLOSSARY[clean.toLowerCase()] || MINI_GLOSSARY[clean] || (contextDst ? String(contextDst).slice(0, 40) : clean),
+    note: contextSrc ? String(contextSrc).slice(0, 70) : '',
+  };
   if (cachePath) {
     cache[key] = result;
     fs.writeFileSync(cachePath, JSON.stringify(cache, null, 1), 'utf8');

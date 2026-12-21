@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -5,10 +6,22 @@ import { BRAND } from './config.mjs';
 import { createDb } from './db.mjs';
 import { buildQuizCards, getDueReviews } from './engine/review.mjs';
 import { readJsonSafe } from './security.mjs';
-import { askVideoQuestion, getStudyNotes, getTranscript, processVideo, searchLibrary, summarizeVideo } from './sdk.mjs';
+import {
+  getStudyNotes,
+  getTranscript,
+  listLibrary,
+  processVideo,
+  saveNote,
+  saveSummary,
+  saveTranslation,
+  searchLibrary,
+} from './sdk.mjs';
 import { bootstrapDemoData } from './seed.mjs';
-import path from 'node:path';
 
+/**
+ * R9 kordoc-style MCP server: subdrop handles deterministic download, local Whisper,
+ * cue validation, storage, and export. Your own Claude does ALL translation, summary, Q&A, and motion.
+ */
 export function createSubdropMcpServer(customDb) {
   const db = customDb || createDb();
   if (!customDb) bootstrapDemoData(db);
@@ -21,16 +34,16 @@ export function createSubdropMcpServer(customDb) {
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
       {
-        name: 'subtitle_video',
-        description: 'Transcribe and translate a public video/audio URL or local media file into a bilingual study document and subtitles.',
+        name: 'get_video',
+        description: 'Deterministically fetch a public URL or local media file and extract timed transcript cues (YouTube captions or local Whisper). No AI translation inside — call get_transcript and save_translation next.',
         inputSchema: {
           type: 'object',
           properties: {
             urlOrPath: { type: 'string' },
             outDir: { type: 'string' },
             targetLang: { type: 'string' },
-            subtitleStyle: { type: 'string', enum: ['koen', 'ko'] },
-            glossaryText: { type: 'string' },
+            sourceLang: { type: 'string' },
+            rightsType: { type: 'string', enum: ['own', 'licensed', 'personal_study'] },
             mock: { type: 'boolean' },
           },
           required: ['urlOrPath'],
@@ -38,75 +51,101 @@ export function createSubdropMcpServer(customDb) {
       },
       {
         name: 'get_transcript',
-        description: 'Read the bilingual transcript cues or SRT/VTT/TXT for a project.',
+        description: 'Read timed cues with stable integer IDs (0..N-1), translation coverage, or SRT/VTT/ASS/TXT.',
         inputSchema: {
           type: 'object',
           properties: {
             projectId: { type: 'string' },
-            format: { type: 'string', enum: ['json', 'srt', 'vtt', 'txt'] },
+            format: { type: 'string', enum: ['json', 'srt', 'vtt', 'ass', 'txt'] },
           },
           required: ['projectId'],
         },
       },
       {
-        name: 'summarize_video',
-        description: 'Get the grounded 3-line summary, key points, chapters, quotes, and action items.',
+        name: 'save_translation',
+        description: 'Save translated cue lines back into subdrop. Deterministically validates every cue id and alignment count before saving and regenerating SRT/VTT/ASS.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            projectId: { type: 'string' },
+            targetLang: { type: 'string' },
+            allowPartial: { type: 'boolean' },
+            items: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'integer' },
+                  text: { type: 'string' },
+                },
+                required: ['id', 'text'],
+              },
+            },
+          },
+          required: ['projectId', 'items'],
+        },
+      },
+      {
+        name: 'save_summary',
+        description: 'Save structured, timestamp-grounded summary and chapters into subdrop (updates summary JSON and reader outline).',
         inputSchema: {
           type: 'object',
           properties: {
             projectId: { type: 'string' },
             uiLang: { type: 'string', enum: ['ko', 'en'] },
+            threeLines: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start'] } },
+            keyPoints: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start'] } },
+            chapters: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, summary: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['title', 'start'] } },
+            quotes: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start'] } },
+            actionItems: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start'] } },
+          },
+          required: ['projectId', 'threeLines'],
+        },
+      },
+      {
+        name: 'save_note',
+        description: 'Save a highlight, memo, or review expression (auto-enrolled in SM-2 daily review) into a subdrop project.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            projectId: { type: 'string' },
+            cueIndex: { type: 'integer' },
+            startSec: { type: 'number' },
+            endSec: { type: 'number' },
+            highlightColor: { type: 'string', enum: ['', 'yellow', 'coral', 'mint'] },
+            memo: { type: 'string' },
+            phraseSrc: { type: 'string' },
+            phraseDst: { type: 'string' },
+            sourceText: { type: 'string' },
+            targetText: { type: 'string' },
           },
           required: ['projectId'],
         },
+      },
+      {
+        name: 'list_library',
+        description: 'List all saved videos with cue count, translation coverage %, rights status, and expression count.',
+        inputSchema: { type: 'object', properties: {} },
       },
       {
         name: 'get_study_notes',
         description: 'Read personal highlights, memos, and saved expressions.',
-        inputSchema: {
-          type: 'object',
-          properties: { projectId: { type: 'string' } },
-        },
-      },
-      {
-        name: 'ask_video',
-        description: 'Ask a question strictly grounded in the video transcript and return timestamped citations.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            projectId: { type: 'string' },
-            question: { type: 'string' },
-            uiLang: { type: 'string', enum: ['ko', 'en'] },
-          },
-          required: ['projectId', 'question'],
-        },
+        inputSchema: { type: 'object', properties: { projectId: { type: 'string' } } },
       },
       {
         name: 'search_library',
         description: 'Search studied videos across transcripts, memos, and saved expressions.',
-        inputSchema: {
-          type: 'object',
-          properties: { query: { type: 'string' } },
-        },
+        inputSchema: { type: 'object', properties: { query: { type: 'string' } } },
       },
       {
         name: 'get_due_reviews',
         description: 'List saved expressions due for daily SM-2 spaced-repetition review.',
-        inputSchema: {
-          type: 'object',
-          properties: { limit: { type: 'number' } },
-        },
+        inputSchema: { type: 'object', properties: { limit: { type: 'number' } } },
       },
       {
         name: 'quiz_video',
-        description: 'Generate quiz flashcards from saved expressions (or key lines) of the last or specified studied video.',
-        inputSchema: {
-          type: 'object',
-          properties: {
-            projectId: { type: 'string' },
-            limit: { type: 'number' },
-          },
-        },
+        description: 'Return saved expressions (or key transcript lines) to quiz the user on their latest or specified video.',
+        inputSchema: { type: 'object', properties: { projectId: { type: 'string' }, limit: { type: 'number' } } },
       },
     ],
   }));
@@ -115,31 +154,56 @@ export function createSubdropMcpServer(customDb) {
     const { name, arguments: args = {} } = req.params;
     try {
       let data;
-      if (name === 'subtitle_video') {
+      if (name === 'get_video' || name === 'subtitle_video') {
         data = await processVideo({
           urlOrPath: String(args.urlOrPath || ''),
           outDir: args.outDir ? String(args.outDir) : undefined,
           targetLang: args.targetLang ? String(args.targetLang) : 'ko',
-          subtitleStyle: args.subtitleStyle === 'ko' ? 'ko' : 'koen',
-          glossaryText: String(args.glossaryText || ''),
-          llmProvider: args.mock ? 'mock' : undefined,
+          sourceLang: args.sourceLang ? String(args.sourceLang) : 'auto',
+          rightsType: args.rightsType ? String(args.rightsType) : 'personal_study',
           whisperProvider: args.mock ? 'mock' : undefined,
           mcpMode: true,
           db,
         });
       } else if (name === 'get_transcript') {
         data = getTranscript({ projectId: String(args.projectId || ''), format: args.format || 'json', db });
-      } else if (name === 'summarize_video') {
-        data = await summarizeVideo({ projectId: String(args.projectId || ''), uiLang: args.uiLang, db });
-      } else if (name === 'get_study_notes') {
-        data = getStudyNotes({ projectId: args.projectId ? String(args.projectId) : undefined, db });
-      } else if (name === 'ask_video') {
-        data = await askVideoQuestion({
+      } else if (name === 'save_translation') {
+        data = saveTranslation({
           projectId: String(args.projectId || ''),
-          question: String(args.question || ''),
-          uiLang: args.uiLang,
+          targetLang: args.targetLang ? String(args.targetLang) : 'ko',
+          items: Array.isArray(args.items) ? args.items : [],
+          allowPartial: Boolean(args.allowPartial),
           db,
         });
+      } else if (name === 'save_summary') {
+        data = saveSummary({
+          projectId: String(args.projectId || ''),
+          uiLang: args.uiLang ? String(args.uiLang) : 'ko',
+          threeLines: args.threeLines,
+          keyPoints: args.keyPoints,
+          chapters: args.chapters,
+          quotes: args.quotes,
+          actionItems: args.actionItems,
+          db,
+        });
+      } else if (name === 'save_note') {
+        data = saveNote({
+          projectId: String(args.projectId || ''),
+          cueIndex: Number(args.cueIndex || 0),
+          startSec: Number(args.startSec || 0),
+          endSec: Number(args.endSec || args.startSec || 0),
+          highlightColor: String(args.highlightColor || ''),
+          memo: String(args.memo || ''),
+          phraseSrc: String(args.phraseSrc || ''),
+          phraseDst: String(args.phraseDst || ''),
+          sourceText: String(args.sourceText || ''),
+          targetText: String(args.targetText || ''),
+          db,
+        });
+      } else if (name === 'list_library') {
+        data = listLibrary({ db });
+      } else if (name === 'get_study_notes') {
+        data = getStudyNotes({ projectId: args.projectId ? String(args.projectId) : undefined, db });
       } else if (name === 'search_library') {
         data = searchLibrary({ query: String(args.query || ''), db });
       } else if (name === 'get_due_reviews') {

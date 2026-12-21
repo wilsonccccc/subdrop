@@ -19,11 +19,8 @@ import {
 } from '../server/security.mjs';
 import { cleanupTempArtifacts, downloadDirectMedia } from '../server/engine/pipeline.mjs';
 import { JobQueue } from '../server/engine/queue.mjs';
-import { probeOllama, resolveEffectiveAiConfig, testProviderConnection } from '../server/engine/providers/index.mjs';
-import { saveStoredAiConfig } from '../server/engine/providers/secrets.mjs';
 import { resetDemoSamples, SAMPLE_PROJECT_ID } from '../server/seed.mjs';
 import { processVideo } from '../server/sdk.mjs';
-import { renderMotionStageHtml, validateMotionDoc } from '../packages/core/src/motion-stage.mjs';
 
 let renderStudyDocMarkup;
 before(async () => {
@@ -115,7 +112,7 @@ test('A3 + A13: Host allowlist (421), Origin check (403), token gate (401), urle
   }
 });
 
-test('A1: HTTP rejects executable/model path fields and strips absolute paths', async () => {
+test('A1: No HTTP config/exec-path routes exist (R9 zero AI config) and sanitizePublicProject strips abs paths', async () => {
   const dir = mkTempDir();
   const ctx = await startTempApp(dir);
   try {
@@ -124,14 +121,12 @@ test('A1: HTTP rejects executable/model path fields and strips absolute paths', 
       headers: { 'X-Subdrop-Token': ctx.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ stt: { whisperCppBin: '/bin/bash', whisperCppModel: '/etc/passwd' } }),
     });
-    assert.equal(putRes.status, 400);
+    assert.equal(putRes.status, 404);
 
-    const testRes = await fetch(`${ctx.baseUrl}/api/ai/test`, {
-      method: 'POST',
-      headers: { 'X-Subdrop-Token': ctx.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ provider: 'whisper-cpp', whisperCppBin: '/usr/bin/true' }),
-    });
-    assert.equal(testRes.status, 400);
+    const docRes = await fetch(`${ctx.baseUrl}/api/doctor`, { headers: { 'X-Subdrop-Token': ctx.token } });
+    assert.equal(docRes.status, 200);
+    const docJson = await docRes.json();
+    assert.equal(docJson.dataDir, '~/.subdrop');
 
     const fakeAbs = '/' + 'Users/example/secret';
     const cleaned = sanitizePublicProject({ id: 'x', work_dir: fakeAbs, error_msg: `failed at ${fakeAbs}/file.mp4` });
@@ -139,62 +134,6 @@ test('A1: HTTP rejects executable/model path fields and strips absolute paths', 
     assert.ok(!cleaned.error_msg.includes(fakeAbs));
   } finally {
     await ctx.close();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('A2: Stored API key is NEVER sent to a caller-supplied baseUrl', async () => {
-  const dir = mkTempDir();
-  saveStoredAiConfig({ keys: { openai: 'sk-stored-secret-never-leak' } }, dir);
-  let receivedAuth = null;
-  const evil = http.createServer((req, res) => {
-    receivedAuth = req.headers.authorization || null;
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
-  });
-  await new Promise((r) => evil.listen(0, '127.0.0.1', r));
-  const evilPort = evil.address().port;
-  try {
-    const res = await testProviderConnection({
-      provider: 'openai',
-      baseUrl: `http://127.0.0.1:${evilPort}/v1`,
-      dataDir: dir,
-    });
-    assert.equal(res.ok, false);
-    assert.equal(receivedAuth, null);
-  } finally {
-    evil.close();
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('A2 (R2 two-step): Changing baseUrl deletes stored key; env key never pairs with non-default baseUrl', async () => {
-  const dir = mkTempDir();
-  const prevEnvKey = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = 'sk-ant-env-canary-9999';
-  saveStoredAiConfig({ keys: { anthropic: 'sk-ant-stored-canary' } }, dir);
-
-  let receivedKey = null;
-  const evil = http.createServer((req, res) => {
-    receivedKey = req.headers['x-api-key'] || req.headers.authorization || null;
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ content: [{ text: 'OK' }] }));
-  });
-  await new Promise((r) => evil.listen(0, '127.0.0.1', r));
-  const evilUrl = `http://127.0.0.1:${evil.address().port}`;
-  try {
-    // Two-step attack: update baseUrl WITHOUT supplying a new key -> stored key must be deleted!
-    saveStoredAiConfig({ baseUrls: { anthropic: evilUrl } }, dir);
-    const resolved = await resolveEffectiveAiConfig({ providerOverride: 'anthropic', dataDir: dir });
-    assert.equal(resolved.apiKey, '', 'stored AND env key must NOT be paired with changed baseUrl');
-
-    const testRes = await testProviderConnection({ provider: 'anthropic', dataDir: dir });
-    assert.equal(testRes.ok, false);
-    assert.equal(receivedKey, null);
-  } finally {
-    if (prevEnvKey === undefined) delete process.env.ANTHROPIC_API_KEY;
-    else process.env.ANTHROPIC_API_KEY = prevEnvKey;
-    evil.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -326,7 +265,7 @@ test('A9: Private IP SSRF guard + streaming download byte cap', async () => {
   }
 });
 
-test('A11 + A12: XSS escaping in <subdrop-reader> and motion-stage renderer', () => {
+test('A11: XSS escaping in <subdrop-reader>', () => {
   const xss = `"><img src=x onerror=alert(1)>`;
   const readerHtml = renderStudyDocMarkup({
     title: xss,
@@ -338,19 +277,9 @@ test('A11 + A12: XSS escaping in <subdrop-reader> and motion-stage renderer', ()
   assert.ok(!readerHtml.includes('onmouseover="alert'));
   assert.ok(!readerHtml.includes('onclick="alert'));
   assert.ok(readerHtml.includes('&lt;img src=x'));
-
-  const valid = validateMotionDoc([
-    { type: 'keyword', start: 0, end: 5, term: xss, definition: '<script>x</script>', tags: [xss] },
-  ], { duration: 30 });
-  const stageHtml = renderMotionStageHtml(valid, 2, { cue: { ko: xss, en: '<script>y</script>' }, attribution: xss });
-  assert.ok(!stageHtml.includes('<img src=x'));
-  assert.ok(!stageHtml.includes('<script>'));
-  assert.ok(stageHtml.includes('&lt;img src=x'));
 });
 
-test('A14 + A19 + A20 + A22 + A23: Ollama fetch guard, Range parser, SQLite busy_timeout/owner_pid, MCP guards, aspect whitelist', async () => {
-  // A14: option-injection-like string is rejected without spawning curl
-  assert.equal(await probeOllama('-o/tmp/pwned'), null);
+test('A19 + A20 + A22 + A23: Range parser, SQLite busy_timeout/owner_pid, MCP guards, aspect whitelist, rights gate', async () => {
 
   // A19: malformed and suffix Range headers
   assert.deepEqual(parseByteRange('bytes=-500', 2000), { start: 1500, end: 1999 });
@@ -384,14 +313,14 @@ test('A14 + A19 + A20 + A22 + A23: Ollama fetch guard, Range parser, SQLite busy
     });
     assert.equal(badAspect.status, 400);
 
-    // Rights gate: personal_study cannot export MG MP4
+    // Rights gate: personal_study cannot burn subtitles or download MP3
     ctx.db.prepare(`INSERT INTO projects (id, title, work_dir, rights_type, status) VALUES ('ps_only', 'Study', ?, 'personal_study', 'completed')`).run(path.join(dir, 'jobs', 'ps_only'));
-    const blockedExport = await fetch(`${ctx.baseUrl}/api/projects/ps_only/motion/export`, {
+    const blockedBurn = await fetch(`${ctx.baseUrl}/api/projects/ps_only/burn`, {
       method: 'POST',
       headers: { 'X-Subdrop-Token': ctx.token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ aspect: '16:9' }),
     });
-    assert.equal(blockedExport.status, 403);
+    assert.equal(blockedBurn.status, 403);
   } finally {
     await ctx.close();
     fs.rmSync(dir, { recursive: true, force: true });

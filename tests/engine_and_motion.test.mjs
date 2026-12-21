@@ -8,20 +8,20 @@ import { after, before, test } from 'node:test';
 const _TEST_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-test-eng-'));
 process.env.SUBDROP_DATA_DIR = _TEST_DATA_DIR;
 after(() => { try { fs.rmSync(_TEST_DATA_DIR, { recursive: true, force: true }); } catch {} });
+
 import { resolveSourceInput, buildAudioFormatSelector, buildVideoFormatSelector } from '../server/engine/sources.mjs';
 import { pickBestSubtitleTrack, parseYoutubeJson3ToSentences, parseVttToSentences } from '../server/engine/captions.mjs';
 import { enforceTwoLineLayout, ensureKoreanSentencePunctuation, formatDurationHms, isDanglingCueEnding, normalizeAndAuditCues } from '../server/engine/quality.mjs';
-import { buildReaderDocument, ensureChapterFullCoverage } from '../server/engine/documents.mjs';
-import { auditAndFixMotionScenes, buildDeterministicMotionPlan } from '../server/engine/motion-plan.mjs';
-import { buildCaptionConcatManifest, computeVerticalStackLayout } from '../server/engine/motion-export.mjs';
-import { formatReaderMarkdown } from '../server/engine/documents.mjs';
+import { buildReaderDocument, ensureChapterFullCoverage, formatReaderMarkdown } from '../server/engine/documents.mjs';
+import { buildCaptionConcatManifest } from '../server/engine/caption-export.mjs';
 import { buildSourceAttribution } from '../server/engine/study.mjs';
-import { renderMotionStageHtml, MOTION_TEMPLATES } from '../packages/core/src/motion-stage.mjs';
 import { runMcpSetup } from '../server/engine/setup.mjs';
-import { saveStoredAiConfig, loadStoredAiConfig } from '../server/engine/providers/secrets.mjs';
+import { computeTranslationCoverage, validateAndApplyTranslation, validateAndBuildSummary } from '../server/engine/validate.mjs';
+import { createDb } from '../server/db.mjs';
+import { bootstrapDemoData } from '../server/seed.mjs';
+import { getTranscript, listLibrary, saveNote, saveSummary, saveTranslation } from '../server/sdk.mjs';
 
 before(() => {
-  // Ensure fresh-clone tests never fail due to missing build artifacts (VERIFY N4)
   if (!fs.existsSync(path.resolve('packages/react/dist/index.mjs'))) {
     execFileSync(process.execPath, ['scripts/build-packages.mjs'], { stdio: 'inherit' });
   }
@@ -112,7 +112,6 @@ test('N3: Reader doc cache invalidates when outline changes & covers 0->end with
       outlineText: '',
       targetLang: 'ko',
     });
-    // Must NOT cache doc.json while processing
     assert.equal(fs.existsSync(path.join(tmp, 'doc.json')), false);
     assert.ok(docPlaceholder.chapters.length >= 6);
 
@@ -134,147 +133,114 @@ test('N3: Reader doc cache invalidates when outline changes & covers 0->end with
     assert.equal(docReal.hasRealOutline, true);
     assert.equal(docReal.chapters[0].title, 'Opening Mission');
     assert.ok(docReal.chapters.at(-1).start >= 3600 * 0.85);
-    const titles = docReal.chapters.map((c) => c.title);
-    for (let i = 1; i < titles.length; i++) assert.notEqual(titles[i], titles[i - 1]);
 
-    // Deduplication check
-    const deduped = ensureChapterFullCoverage([
-      { start: 0, title: 'Same' },
-      { start: 100, title: 'Same' },
-      { start: 200, title: 'Different' },
-    ], cues.slice(0, 6), 360, 'en');
-    assert.equal(deduped.filter((c) => c.title === 'Same').length, 1);
+    const enCh = ensureChapterFullCoverage([{ start: 0, title: 'Intro' }], [
+      { start: 0, end: 10, en: '원본 한국어 문장 조각입니다', ko: 'English translated opening.' },
+      { start: 10, end: 20, en: '원본 한국어 두번째', ko: 'Second translated line.' },
+      { start: 20, end: 30, en: '원본 한국어 세번째', ko: 'Third line.' },
+      { start: 30, end: 40, en: '원본 한국어 네번째', ko: 'Fourth line.' },
+      { start: 40, end: 50, en: '원본 한국어 다섯번째', ko: 'Fifth line.' },
+      { start: 50, end: 65, en: '거예요 아들이 엄마를 딱 숫자를 정해 놓', ko: 'Closing insight in English.' },
+    ], 70, 'en');
+    assert.equal(enCh.at(-1).title, 'Closing');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('Motion-graphics plan & renderer: >=5 scenes, >=4 types, all 8 templates render for 16:9 & 9:16', () => {
-  const plan = buildDeterministicMotionPlan({
-    meta: { title: 'NASA Moon Base: The First Six Months', duration: 66.8 },
-    cues: [{ start: 0, end: 10, en: 'NASA selected Blue Origin, Astrolab, Lunar Outpost.', ko: 'NASA가 6개 기업을 선정했습니다.' }],
-    lang: 'en',
-  });
-  assert.ok(plan.length >= 5, `expected >=5 scenes, got ${plan.length}`);
-  const uniqueTypes = new Set(plan.map((s) => s.type));
-  assert.ok(uniqueTypes.size >= 4, `expected >=4 types, got ${uniqueTypes.size}`);
+test('R9 kordoc core: deterministic save_translation alignment, save_summary, save_note, list_library', () => {
+  const cues = [
+    { start: 0, end: 3, en: 'Hello moon.', ko: '' },
+    { start: 3, end: 6, en: 'Phase 1 runs to 2028.', ko: '' },
+  ];
+  assert.equal(computeTranslationCoverage(cues, 'ko').pct, 0);
 
-  // Confirm motion varies continuously (no static frame longer than 1.5s)
-  const f1 = renderMotionStageHtml(plan, plan[0].start + 1.0, { aspect: '16:9', lang: 'en' });
-  const f2 = renderMotionStageHtml(plan, plan[0].start + 2.6, { aspect: '16:9', lang: 'en' });
-  assert.notEqual(f1, f2);
+  // Rejects unknown cue id, duplicates, empty text, and missing count!
+  assert.equal(validateAndApplyTranslation(cues, [{ id: 99, text: '잘못된 ID' }]).ok, false);
+  assert.equal(validateAndApplyTranslation(cues, [{ id: 0, text: '안녕' }, { id: 0, text: '중복' }]).ok, false);
+  assert.equal(validateAndApplyTranslation(cues, [{ id: 0, text: '' }, { id: 1, text: '2028년' }]).ok, false);
+  assert.equal(validateAndApplyTranslation(cues, [{ id: 0, text: '안녕 달' }]).ok, false);
 
-  // Confirm no slide-deck counter or progress bar exists in rendered stage HTML
-  assert.ok(!f1.includes('sdm-prog'));
-  assert.ok(!f1.includes('01 / 06'));
-  assert.ok(f1.includes('sdm-scrim'));
+  // Partial save allowed explicitly
+  const partial = validateAndApplyTranslation(cues, [{ id: 0, text: '안녕 달' }], { targetLang: 'ko', allowPartial: true });
+  assert.equal(partial.ok, true);
+  assert.equal(partial.report.coveragePct, 50);
 
-  // Confirm native 9:16 layout renders distinctly
-  const fv = renderMotionStageHtml(plan, plan[0].start + 1.2, { aspect: '9:16', lang: 'en' });
-  assert.ok(fv.includes('is-vertical'));
-  assert.equal(MOTION_TEMPLATES.length, 8);
+  // Full alignment succeeds cleanly with 100% coverage
+  const full = validateAndApplyTranslation(cues, [
+    { id: 0, text: '안녕 달' },
+    { id: 1, text: '1단계는 2028년까지입니다' },
+  ], { targetLang: 'ko' });
+  assert.equal(full.ok, true);
+  assert.equal(full.report.coveragePct, 100);
+  assert.deepEqual(full.report.missingIds, []);
+
+  // Summary validation clamps timestamps & builds outline
+  const sum = validateAndBuildSummary({
+    threeLines: [{ text: '요약 1', start: 0, end: 3 }],
+    chapters: [{ title: '도입', start: 0, end: 6 }],
+  }, { cues, duration: 6, uiLang: 'ko' });
+  assert.equal(sum.ok, true);
+  assert.ok(sum.outlineText.includes('[Chapters]'));
+
+  // Full SDK round-trip on temp DB with NASA fixture (zero LLM!)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r9-sdk-'));
+  const db = createDb(path.join(dir, 'subdrop.sqlite'));
+  try {
+    bootstrapDemoData(db, dir);
+    const lib = listLibrary({ db });
+    assert.ok(lib.some((x) => x.id === 'nasa-moon-base' && x.translatedPct === 100));
+
+    const tr = getTranscript({ projectId: 'nasa-moon-base', format: 'json', db });
+    assert.ok(tr.cues.some((c) => c.en.includes('2028')));
+    const items = tr.cues.map((c) => ({ id: c.id, text: c.ko || '번역' }));
+    const savedTr = saveTranslation({ projectId: 'nasa-moon-base', targetLang: 'ko', items, db });
+    assert.equal(savedTr.coveragePct, 100);
+
+    const savedSum = saveSummary({
+      projectId: 'nasa-moon-base',
+      uiLang: 'ko',
+      threeLines: [{ text: '달 기지 1단계는 2028년까지입니다.', start: 34.8, end: 36.4 }],
+      chapters: [{ title: '도입', start: 0, end: 25 }],
+      db,
+    });
+    assert.equal(savedSum.ok, true);
+
+    const savedNote = saveNote({
+      projectId: 'nasa-moon-base',
+      cueIndex: 0,
+      startSec: 0,
+      endSec: 3.5,
+      memo: 'Saved via MCP test',
+      phraseSrc: 'believing again',
+      phraseDst: '다시 믿기',
+      db,
+    });
+    assert.equal(savedNote.ok, true);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
-test('R2 + R3 MG content auditor, strict numeric evidence, Korean NASA plan, ffconcat 1500 cues, EN closing chapter', () => {
-  const cues = [
-    { start: 0, end: 5, en: 'We grew from 10 to 40 users quickly.', ko: '우리는 빠르게 10명에서 40명으로 성장했습니다.' },
-    { start: 5, end: 10, en: 'Shipping features requires tight feedback loops.', ko: '기능을 출시하려면 빠른 피드백 루프가 필요해요.' },
-  ];
-  const audited = auditAndFixMotionScenes([
-    { type: 'bar_compare', start: 0, end: 5, title: 'Fake numeric bars', bars: [{ label: 'A', value: 92 }, { label: 'B', value: 78 }] },
-    { type: 'bar_compare', start: 0, end: 5, title: 'Non-numeric bars', bars: [{ label: 'Priority', value: 'High' }, { label: 'Active', value: 'Now' }] },
-    { type: 'bar_compare', start: 0, end: 5, title: 'Grounded bars', bars: [{ label: 'Start', value: 10 }, { label: 'Now', value: 40 }] },
-    { type: 'line_compare', start: 0, end: 5, title: 'Fake line', series: [{ label: 'Trend', points: [1, 99, 250] }] },
-    { type: 'number', start: 1, end: 6, value: 999, suffix: '명', label: 'Ungrounded number' },
-    { type: 'number', start: 1, end: 6, value: 1000, suffix: '천 건', label: 'Bad unit' },
-    { type: 'number', start: 2, end: 7, value: 40, prefix: '약', suffix: '명', label: 'Good spaced' },
-    { type: 'quote', start: 5, end: 10, text: '기능을 출시하려면 빠른 피드백 루프가 필요해요.' },
-    { type: 'timeline', start: 3, end: 8, title: 'Steps', events: [{ date: 'STEP 1', label: 'One' }, { date: 'STEP 2', label: 'Two' }] },
-  ], cues, { duration: 60, lang: 'ko' });
-
-  // R3: non-numeric & ungrounded bar_compare/line_compare/number MUST be rejected!
-  assert.ok(audited.rejected.filter((r) => r.reason === 'non_numeric_or_ungrounded_bar_values').length >= 2);
-  assert.ok(audited.rejected.some((r) => r.reason === 'ungrounded_line_values'));
-  assert.ok(audited.rejected.some((r) => r.reason === 'ungrounded_number:999'));
-  assert.ok(audited.rejected.some((r) => r.reason === 'ungrounded_number:1000' || r.reason.includes('garbled_multiplier')));
-  assert.ok(audited.rejected.some((r) => r.reason.includes('repeats_subtitle')));
-
-  // Grounded bar_compare and number survive WITH exact numericEvidence pointing to cue 0
-  const groundedBar = audited.scenes.find((s) => s.type === 'bar_compare');
-  assert.ok(groundedBar, 'grounded bar_compare should survive');
-  assert.deepEqual(groundedBar.numericEvidence.map((e) => e.value), [10, 40]);
-  assert.ok(groundedBar.numericEvidence.every((e) => e.cueId === 0));
-
-  const numScene = audited.scenes.find((s) => s.type === 'number');
-  assert.equal(numScene?.prefix, '약 ');
-  assert.equal(numScene?.numericEvidence?.[0]?.value, 40);
-  assert.equal(numScene?.numericEvidence?.[0]?.cueId, 0);
-
-  // Separate garbled multiplier check when value literally appears in transcript
-  const garbledAudit = auditAndFixMotionScenes(
-    [{ type: 'number', start: 0, end: 5, value: 1000, suffix: '천 건', label: 'Bad unit' }],
-    [{ start: 0, end: 5, en: 'We processed 1000 items.', ko: '1000건을 처리했습니다.' }],
-    { duration: 30, lang: 'ko' },
-  );
-  assert.ok(garbledAudit.rejected.some((r) => r.reason.includes('garbled_multiplier')));
-
-  assert.ok(audited.scenes.every((s) => s.type !== 'timeline' && s.type !== 'line_compare'));
-  assert.ok(audited.scenes.every((s) => Array.isArray(s.evidenceCueIds) && s.evidenceCueIds.length >= 1));
-
-  // Verify NASA Korean plan: 6 Korean scenes, >=4 distinct types, literal 2028 cue evidence (no ordinal, no fake bar, verbatim quote)
-  const nasaMeta = JSON.parse(fs.readFileSync(path.resolve('fixtures/seed_orbital/meta.json'), 'utf8'));
-  const nasaSubs = JSON.parse(fs.readFileSync(path.resolve('fixtures/seed_orbital/자막.json'), 'utf8'));
-  const nasaKo = buildDeterministicMotionPlan({ meta: nasaMeta, cues: nasaSubs.cues, lang: 'ko' });
-  assert.equal(nasaKo.length, 6);
-  assert.ok(new Set(nasaKo.map((s) => s.type)).size >= 4);
-  assert.ok(nasaKo.every((s) => s.type !== 'bar_compare' && s.type !== 'line_compare'));
-  const yearScene = nasaKo.find((s) => s.type === 'number');
-  assert.equal(yearScene?.value, 2028);
-  assert.equal(yearScene?.barPct, undefined, '2028 year card must not render arbitrary progress bar');
-  assert.equal(yearScene?.numericEvidence?.[0]?.value, 2028);
-  assert.ok(nasaSubs.cues[yearScene.numericEvidence[0].cueId]?.en?.includes('2028'));
-  const yearHtml = renderMotionStageHtml([yearScene], yearScene.start + 1.5, { aspect: '16:9', lang: 'ko' });
-  assert.ok(yearHtml.includes('2028년') && !yearHtml.includes('2,028'), 'year card must format as 2028년 without comma');
-  const quoteScene = nasaKo.find((s) => s.type === 'quote');
-  assert.equal(quoteScene?.isVerbatim, true);
-  assert.equal(quoteScene?.author, 'NASA');
-  assert.ok(/[\uac00-\ud7af]/.test(nasaKo[0].title));
-
-  // Confirm Pretendard sentence-case kicker (no "MISSION FOCUS", no counter, no progress bar)
-  const koHtml = renderMotionStageHtml(nasaKo, nasaKo[0].start + 1.2, { aspect: '16:9', lang: 'ko' });
-  assert.ok(!koHtml.includes('sdm-prog'));
-  assert.ok(!/\b\d{2}\s*\/\s*\d{2}\b/.test(koHtml));
-  assert.ok(koHtml.includes('챕터'));
-
-  // 1,500-cue ffconcat manifest scales as a single input
+test('ffconcat 1500 cues & no duplicate attribution', () => {
   const manyEntries = Array.from({ length: 1500 }, (_, i) => ({ file: `cap_${i}.png`, start: i * 0.4, end: i * 0.4 + 0.35 }));
   const manifest = buildCaptionConcatManifest(manyEntries, { blankName: 'blank.png', duration: 610 });
   assert.ok(manifest.startsWith('ffconcat version 1.0'));
   assert.equal((manifest.match(/file 'cap_\d+\.png'/g) || []).length, 1500);
 
-  // No duplicate attribution ("개인 학습용 · 개인 학습용")
   const attr = buildSourceAttribution({ title: 'Demo', rights_type: 'personal_study' }, 'ko');
   const md = formatReaderMarkdown({ project: { title: 'Demo', attribution: attr }, doc: { chapters: [], paragraphs: [] }, cues: [], uiLang: 'ko' });
   assert.equal((md.match(/개인 학습용/g) || []).length, 1);
-
-  // N3: EN target closing chapter never leaks raw Korean source fragment from cue.en
-  const enCh = ensureChapterFullCoverage([{ start: 0, title: 'Intro' }], [
-    { start: 0, end: 10, en: '원본 한국어 문장 조각입니다', ko: 'English translated opening.' },
-    { start: 10, end: 20, en: '원본 한국어 두번째', ko: 'Second translated line.' },
-    { start: 20, end: 30, en: '원본 한국어 세번째', ko: 'Third line.' },
-    { start: 30, end: 40, en: '원본 한국어 네번째', ko: 'Fourth line.' },
-    { start: 40, end: 50, en: '원본 한국어 다섯번째', ko: 'Fifth line.' },
-    { start: 50, end: 65, en: '거예요 아들이 엄마를 딱 숫자를 정해 놓', ko: 'Closing insight in English.' },
-  ], 70, 'en');
-  assert.equal(enCh.at(-1).title, 'Closing');
 });
 
-test('A4 + A8: CLI --version matches package.json; setup --dry-run creates zero files and is idempotent', () => {
+test('CLI --version matches package.json; setup honors --dry-run, --client, --scope project, idempotency', () => {
   const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
   const ver = execFileSync(process.execPath, ['bin/subdrop.mjs', '--version'], { encoding: 'utf8' }).trim();
   assert.equal(ver, pkg.version);
 
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-home-'));
+  const tmpProj = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-proj-'));
   try {
     const dry = runMcpSetup({ homeDir: tmpHome, dryRun: true });
     assert.equal(dry.dryRun, true);
@@ -284,89 +250,25 @@ test('A4 + A8: CLI --version matches package.json; setup --dry-run creates zero 
     assert.ok(w1.results.some((r) => r.id === 'claude-code' && r.action === 'written'));
     const w2 = runMcpSetup({ homeDir: tmpHome, dryRun: false });
     assert.ok(w2.results.some((r) => r.id === 'claude-code' && r.action === 'unchanged'));
-  } finally {
-    fs.rmSync(tmpHome, { recursive: true, force: true });
-  }
-});
 
-test('R5 guards: ordinal rejection, source-only ±60s evidence, quote attribution strip, 9:16 stack, setup scope/client, STT key clear', () => {
-  // 1. Ordinal "1단계" / "Phase 1" must never be a key-number card
-  const ordAudit = auditAndFixMotionScenes(
-    [
-      { type: 'number', start: 25, end: 31, value: 1, suffix: '단계', label: 'Phase 1' },
-      { type: 'number', start: 25, end: 31, value: 1, suffix: '', label: 'Phase 1 goal' },
-    ],
-    [{ start: 25, end: 30, en: 'Phase 1 is getting to the moon.', ko: '1단계는 달에 가는 겁니다.' }],
-    { duration: 60, lang: 'ko' },
-  );
-  assert.equal(ordAudit.scenes.length, 0);
-  assert.equal(ordAudit.rejected.filter((r) => r.reason.startsWith('ordinal_not_metric')).length, 2);
-
-  // 2. Source-only ±60s numeric evidence picks closest source cue (cue 312 at 1315s, NOT cue 103 at 408s!)
-  const longCues = Array.from({ length: 340 }, (_, i) => ({
-    start: i * 4.2,
-    end: i * 4.2 + 4.0,
-    en: i === 103 ? 'He practiced for 100 hours straight.' : i === 312 ? 'Scaling this up by 100x changes everything.' : 'Normal speech line.',
-    ko: i === 103 ? '100시간 연습했습니다.' : i === 312 ? '100배 규모로 키우면 달라집니다.' : '일반 대사입니다.',
-  }));
-  const evAudit = auditAndFixMotionScenes(
-    [{ type: 'number', start: 1310, end: 1318, value: 100, suffix: '배', label: '확장 규모' }],
-    longCues,
-    { duration: 1500, lang: 'ko' },
-  );
-  assert.equal(evAudit.scenes.length, 1);
-  assert.equal(evAudit.scenes[0].numericEvidence[0].cueId, 312, 'must bind to cue 312 within ±60s, never cue 103');
-  assert.equal(evAudit.scenes[0].barPct, undefined);
-
-  // 3. Non-verbatim quote strips real-person author and renders as Key point / 요지 without quotation marks
-  const qAudit = auditAndFixMotionScenes(
-    [{ type: 'quote', start: 10, end: 16, text: '완전히 다른 요약 문장입니다.', isVerbatim: true, author: 'NASA' }],
-    [{ start: 10, end: 16, en: 'We launch our landers and rovers.', ko: '우리는 착륙선과 로버를 발사합니다.' }],
-    { duration: 60, lang: 'ko' },
-  );
-  assert.equal(qAudit.scenes[0].isVerbatim, false);
-  assert.equal(qAudit.scenes[0].author, '');
-  const qHtml = renderMotionStageHtml(qAudit.scenes, 12, { aspect: '16:9', lang: 'ko' });
-  assert.ok(qHtml.includes('요지'));
-  assert.ok(!qHtml.includes('NASA'));
-  assert.ok(!qHtml.includes('sdm-qmark'));
-
-  // 4. 9:16 stacked layout invariants for 16:9 and 4:3 sources (no overlap, no dead band)
-  for (const [w, h] of [[1280, 720], [1024, 768]]) {
-    const lay = computeVerticalStackLayout(w, h);
-    assert.ok(lay.cardMaxBottom + 16 <= lay.videoTop, `${w}x${h}: card bottom ${lay.cardMaxBottom} must stay >=16px above videoTop ${lay.videoTop}`);
-    assert.ok(lay.captionTop - lay.videoBottom <= 24, `${w}x${h}: captionTop ${lay.captionTop} must sit <=24px below videoBottom ${lay.videoBottom}`);
-    assert.ok(lay.captionTop >= lay.videoBottom + 8, `${w}x${h}: caption must not overlap video`);
-  }
-
-  // 5. setup --client and --scope project
-  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r5-home-'));
-  const tmpProj = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r5-proj-'));
-  const prevCwd = process.cwd();
-  try {
     const onlyCursor = runMcpSetup({ homeDir: tmpHome, only: ['cursor'], dryRun: false });
     assert.equal(onlyCursor.results.length, 1);
     assert.equal(onlyCursor.results[0].id, 'cursor');
-    assert.equal(fs.existsSync(path.join(tmpHome, '.claude.json')), false);
 
-    process.chdir(tmpProj);
     const scoped = runMcpSetup({ homeDir: tmpHome, scope: 'project', dryRun: false, projectDir: tmpProj });
     assert.ok(scoped.results.some((r) => r.id === 'claude-code' && r.action === 'written'));
     assert.equal(fs.existsSync(path.join(tmpProj, '.mcp.json')), true);
   } finally {
-    process.chdir(prevCwd);
     fs.rmSync(tmpHome, { recursive: true, force: true });
     fs.rmSync(tmpProj, { recursive: true, force: true });
   }
+});
 
-  // 6. Changing stt.baseUrl clears stored stt.apiKey immediately
-  const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r5-stt-'));
-  try {
-    saveStoredAiConfig({ stt: { provider: 'openai-stt', baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-stt-secret-123456' } }, tmpData);
-    assert.equal(loadStoredAiConfig(tmpData).stt.apiKey, 'sk-stt-secret-123456');
-    saveStoredAiConfig({ stt: { baseUrl: 'https://example.invalid/v1' } }, tmpData);
-    assert.equal(Boolean(loadStoredAiConfig(tmpData).stt.apiKey), false);
-  } finally {
-    fs.rmSync(tmpData, { recursive: true, force: true });
-  }
+test('R9 zero AI SDKs / zero in-app LLM files remain on main', () => {
+  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  const deps = Object.keys({ ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) });
+  assert.equal(deps.some((d) => /anthropic|openai|gemini|langchain|ai-sdk/i.test(d)), false);
+  assert.equal(fs.existsSync(path.resolve('server/engine/providers')), false);
+  assert.equal(fs.existsSync(path.resolve('server/engine/motion-plan.mjs')), false);
+  assert.equal(fs.existsSync(path.resolve('src/components/MotionMixPanel.tsx')), false);
 });

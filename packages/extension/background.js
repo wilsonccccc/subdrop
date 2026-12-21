@@ -11,18 +11,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const { port, token } = await getConfig();
     const cleanUrl = String(msg.url);
     const target = `http://127.0.0.1:${port}/new?url=${encodeURIComponent(cleanUrl)}`;
+    let authStatus = null;
     if (token) {
-      // Optional quick health check with user-pasted local install token
+      // Authenticated handoff check with user-pasted local install token (never put token in tab URL!)
       try {
-        await fetch(`http://127.0.0.1:${port}/api/health`, {
+        const res = await fetch(`http://127.0.0.1:${port}/api/projects`, {
           headers: { 'X-Subdrop-Token': token },
         });
+        authStatus = res.status;
       } catch {
-        // Still open /new so the user sees the local app state
+        authStatus = 0;
       }
     }
     await chrome.tabs.create({ url: target });
-    sendResponse({ ok: true, target });
+    sendResponse({ ok: true, target, authStatus });
   })();
   return true;
 });

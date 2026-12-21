@@ -5,25 +5,29 @@
 ## Quick Start
 
 ```bash
-npx subdrop
+# Open the local study player (http://127.0.0.1:8830)
+npx subdrop open
+
+# Or extract timed transcripts headlessly into ./out
+npx subdrop get '<url-or-file>' -o ./out
 ```
 
-`subdrop` opens directly into the working study screen with the NASA public-domain sample loaded at `http://127.0.0.1:8830`.
+`subdrop` opens directly into the working study screen with the NASA public-domain sample loaded. It contains **no AI SDKs or API keys** — connect your own Claude via MCP (`npx -y subdrop@latest setup`) for translation, summaries, Q&A, quizzes, and custom motion explainers.
 
 ## CLI Commands
 
-- `subdrop` — start the local server (`HOST=127.0.0.1`, `PORT=8830`).
-- `subdrop <url|file> -o ./out` — process a video headlessly into SRT, VTT, `study.md`, and `studydoc.json`.
-- `subdrop doctor --lang en|ko` — inspect Node.js, ffmpeg, yt-dlp, Whisper, AI provider, Chrome, and disk space.
+- `subdrop open` (`start` / `serve`) — start the local server (`HOST=127.0.0.1`, `PORT=8830`).
+- `subdrop get <url|file> -o ./out` — deterministically extract captions/Whisper cues into SRT, VTT, ASS, `subs.json`, `study.md`, and `studydoc.json`.
+- `subdrop doctor --lang en|ko` — inspect Node.js, ffmpeg, yt-dlp, Whisper, Chrome, disk space, and optional `claude` CLI availability.
 - `subdrop setup --dry-run` — preview MCP registration without modifying files.
-- `subdrop setup` — register `subdrop` MCP in Claude Desktop, Claude Code, Cursor, and Codex (backs up existing configs first).
+- `subdrop setup` — register `subdrop` MCP in Claude Desktop, Claude Code, Cursor, and Codex (backs up existing configs first; supports `--client` and `--scope project`).
 - `subdrop reset-demo --yes` — reset only the NASA sample project, keeping your videos and notes untouched.
 - `subdrop mcp` — start the stdio MCP server.
 
-## Motion-Graphics Mix
+## Motion Explainer (with your own Claude)
 
-Open any processed video, select **Motion mix**, click **Generate scenes** (or edit scenes on the timeline), toggle `16:9` / `9:16` live preview, and click **Export 16:9 MP4** or **Export 9:16 MP4** (enabled for `own` and `licensed` sources only).
+`subdrop` does not ship a built-in motion-graphics template engine. Follow [`docs/motion-guideline.md`](motion-guideline.md) (or `plugins/subdrop/skills/motion-explainer/SKILL.md`) so your own Claude reads `~/.subdrop/jobs/<id>/`, writes bespoke HTML/CSS animation, renders with headless Chrome + `ffmpeg`, and verifies frames visually.
 
 ## Data Location
 
-All local data lives in `~/.subdrop/` (`0700`): `subdrop.sqlite`, `token` (`0600`), `ai-config.json` (`0600`), `jobs/`, and `uploads/`.
+All local data lives in `~/.subdrop/` (`0700`): `subdrop.sqlite`, `token` (`0600`), `jobs/`, and `uploads/`.

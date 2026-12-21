@@ -5,10 +5,11 @@ import path from 'node:path';
 import { ALLOWED_MEDIA_EXTS, ensureDataDirs, resolveDataDir } from './config.mjs';
 import { createDb } from './db.mjs';
 import { readJsonSafe, safeJoin } from './security.mjs';
-import { answerProjectQuestion, buildLayeredSummary, buildReaderDocument, cuesToSrt, cuesToVtt, formatReaderMarkdown } from './engine/documents.mjs';
+import { buildReaderDocument, cuesToAss, cuesToSrt, cuesToVtt, formatReaderMarkdown } from './engine/documents.mjs';
 import { runProjectPipeline } from './engine/pipeline.mjs';
 import { resolveSourceInput } from './engine/sources.mjs';
-import { buildSourceAttribution, listProjectNotes, searchLibrary as searchStudyLib } from './engine/study.mjs';
+import { buildSourceAttribution, listProjectNotes, searchLibrary as searchStudyLib, upsertStudyNote } from './engine/study.mjs';
+import { computeTranslationCoverage, normalizeCueIds, validateAndApplyTranslation, validateAndBuildSummary } from './engine/validate.mjs';
 import { bootstrapDemoData } from './seed.mjs';
 
 function isWithinAllowedOutputRoot(targetDir) {
@@ -22,19 +23,18 @@ function isWithinAllowedOutputRoot(targetDir) {
 function validateLocalMediaFile(filePath) {
   const abs = path.resolve(filePath);
   const ext = path.extname(abs).toLowerCase();
-  if (!ALLOWED_MEDIA_EXTS.has(ext)) {
-    throw new Error(`Unsupported media file extension: ${ext || '(none)'}`);
-  }
+  if (!ALLOWED_MEDIA_EXTS.has(ext)) throw new Error(`Unsupported media file extension: ${ext || '(none)'}`);
   const real = fs.realpathSync(abs);
   const stat = fs.statSync(real);
   if (!stat.isFile()) throw new Error('Input path is not a regular file.');
   const realExt = path.extname(real).toLowerCase();
-  if (!ALLOWED_MEDIA_EXTS.has(realExt)) {
-    throw new Error(`Resolved symlink target has unsupported extension: ${realExt}`);
-  }
+  if (!ALLOWED_MEDIA_EXTS.has(realExt)) throw new Error(`Resolved symlink target has unsupported extension: ${realExt}`);
   return { real, ext: realExt };
 }
 
+/**
+ * Deterministic video/audio ingest (R9 kordoc model: download/captions/Whisper ONLY, zero LLM calls).
+ */
 export async function processVideo({
   urlOrPath,
   outDir,
@@ -43,7 +43,6 @@ export async function processVideo({
   subtitleStyle = 'koen',
   rightsType = 'personal_study',
   glossaryText = '',
-  llmProvider,
   whisperProvider,
   mcpMode = false,
   db: customDb,
@@ -72,7 +71,6 @@ export async function processVideo({
     sourceKind = resolved.isAudioOnly ? 'audio' : 'video';
     title = `${resolved.label} (${resolved.sourceId})`;
   } else {
-    // Hardened file check (VERIFY A22)
     const { real, ext } = validateLocalMediaFile(String(urlOrPath));
     const dst = safeJoin(workDir, `source${ext}`);
     fs.copyFileSync(real, dst);
@@ -96,15 +94,11 @@ export async function processVideo({
     workDir, process.pid
   );
 
-  const runRes = await runProjectPipeline(db, projectId, {
-    providerOverride: llmProvider,
-    whisperProviderOverride: whisperProvider,
-  });
+  const runRes = await runProjectPipeline(db, projectId, { whisperProviderOverride: whisperProvider });
 
   const subs = readJsonSafe(path.join(workDir, 'subs.json'), { cues: [], meta: {} });
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
-  const outlineText = fs.existsSync(path.join(workDir, 'outline.txt')) ? fs.readFileSync(path.join(workDir, 'outline.txt'), 'utf8') : '';
-  const doc = buildReaderDocument({ project, meta: subs.meta, cues: subs.cues, outlineText, targetLang });
+  const doc = buildReaderDocument({ project, meta: subs.meta, cues: subs.cues, outlineText: '', targetLang });
 
   const writtenFiles = [];
   if (outDir) {
@@ -115,22 +109,23 @@ export async function processVideo({
     fs.mkdirSync(resolvedOut, { recursive: true });
     const safeWrite = (name, content) => {
       const target = safeJoin(resolvedOut, name);
-      if (mcpMode && fs.existsSync(target) && !/\.(srt|vtt|md|json|txt)$/i.test(name)) return;
+      if (mcpMode && fs.existsSync(target) && !/\.(srt|vtt|ass|md|json|txt)$/i.test(name)) return;
       fs.writeFileSync(target, content, 'utf8');
       writtenFiles.push(target);
     };
     safeWrite('subtitles.srt', cuesToSrt(subs.cues, subtitleStyle));
     safeWrite('subtitles.vtt', cuesToVtt(subs.cues, subtitleStyle));
+    safeWrite('subtitles.ass', cuesToAss(subs.cues, { title: project.title, style: subtitleStyle }));
     safeWrite('study.md', formatReaderMarkdown({ project, doc, cues: subs.cues, uiLang: targetLang }));
-    safeWrite('studydoc.json', JSON.stringify({ project: { id: project.id, title: project.title, attribution: project.attribution }, doc, cues: subs.cues }, null, 2));
+    safeWrite('transcript.json', JSON.stringify({ id: project.id, title: project.title, meta: subs.meta, cues: normalizeCueIds(subs.cues) }, null, 2));
   }
 
   return {
     projectId,
     title: project.title,
+    subSource: runRes.subSource,
     cuesCount: runRes.cuesCount,
     chaptersCount: runRes.chaptersCount,
-    motionScenes: runRes.motionScenes,
     stageTimings: runRes.stageTimings,
     writtenFiles,
   };
@@ -141,39 +136,86 @@ export function getTranscript({ projectId, format = 'json', db: customDb } = {})
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!project) throw new Error(`Project not found: ${projectId}`);
   const subs = readJsonSafe(path.join(project.work_dir, 'subs.json'), { cues: [], meta: {} });
-  const cues = subs?.cues || [];
+  const cues = normalizeCueIds(subs?.cues || []);
   if (format === 'srt') return cuesToSrt(cues, project.subtitle_style);
   if (format === 'vtt') return cuesToVtt(cues, project.subtitle_style);
-  if (format === 'txt') return cues.map((c) => `${String(c.ko || '').replace(/\n/g, ' ')}\n${c.en || ''}`).join('\n\n');
-  return { id: project.id, title: project.title, attribution: project.attribution, cues };
+  if (format === 'ass') return cuesToAss(cues, { title: project.title, style: project.subtitle_style });
+  if (format === 'txt') return cues.map((c) => `[#${c.id} ${c.start.toFixed(1)}s] ${c.en || ''}${c.ko ? `\n  ${String(c.ko).replace(/\n/g, ' ')}` : ''}`).join('\n');
+  return {
+    id: project.id,
+    title: project.title,
+    sourceLang: project.source_lang,
+    targetLang: project.target_lang,
+    rightsType: project.rights_type,
+    attribution: project.attribution,
+    coverage: computeTranslationCoverage(cues, project.target_lang),
+    cues,
+  };
 }
 
-export async function summarizeVideo({ projectId, uiLang, db: customDb } = {}) {
+export function saveTranslation({ projectId, targetLang = 'ko', items = [], allowPartial = false, db: customDb } = {}) {
+  const db = customDb || createDb();
+  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+  if (!project) throw new Error(`Project not found: ${projectId}`);
+  const subsPath = path.join(project.work_dir, 'subs.json');
+  const subs = readJsonSafe(subsPath, { id: projectId, meta: {}, cues: [] });
+  const res = validateAndApplyTranslation(subs.cues || [], items, { targetLang, allowPartial });
+  if (!res.ok) throw new Error(res.error);
+
+  fs.writeFileSync(subsPath, JSON.stringify({ ...subs, id: projectId, cues: res.cues }, null, 1), 'utf8');
+  fs.writeFileSync(path.join(project.work_dir, 'subtitles.srt'), cuesToSrt(res.cues, project.subtitle_style || 'koen'), 'utf8');
+  fs.writeFileSync(path.join(project.work_dir, 'subtitles.vtt'), cuesToVtt(res.cues, project.subtitle_style || 'koen'), 'utf8');
+  fs.writeFileSync(path.join(project.work_dir, 'subtitles.ass'), cuesToAss(res.cues, { title: project.title, style: project.subtitle_style || 'koen' }), 'utf8');
+  db.prepare(`UPDATE projects SET target_lang = ?, updated_at = datetime('now') WHERE id = ?`).run(targetLang, projectId);
+  return { ok: true, projectId, targetLang, ...res.report };
+}
+
+export function saveSummary({ projectId, uiLang = 'ko', threeLines = [], keyPoints = [], chapters = [], quotes = [], actionItems = [], glossary = [], db: customDb } = {}) {
   const db = customDb || createDb();
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!project) throw new Error(`Project not found: ${projectId}`);
   const subs = readJsonSafe(path.join(project.work_dir, 'subs.json'), { cues: [], meta: {} });
-  const outlineText = fs.existsSync(path.join(project.work_dir, 'outline.txt')) ? fs.readFileSync(path.join(project.work_dir, 'outline.txt'), 'utf8') : '';
-  return buildLayeredSummary({
-    project,
-    meta: subs.meta,
-    cues: subs.cues || [],
-    outlineText,
-    glossary: project.glossary_text,
-    uiLang: uiLang || project.target_lang || 'ko',
-  });
+  const built = validateAndBuildSummary(
+    { threeLines, keyPoints, chapters, quotes, actionItems, glossary },
+    { cues: subs?.cues || [], duration: subs?.meta?.duration || project.duration || 60, uiLang },
+  );
+  if (!built.ok) throw new Error(built.error);
+
+  const sumPath = path.join(project.work_dir, `summary_${built.lang}.json`);
+  fs.writeFileSync(sumPath, JSON.stringify(built.summary, null, 1), 'utf8');
+  if (built.outlineText) {
+    fs.writeFileSync(path.join(project.work_dir, 'outline.txt'), built.outlineText, 'utf8');
+  }
+  db.prepare(`UPDATE projects SET updated_at = datetime('now') WHERE id = ?`).run(projectId);
+  return { ok: true, projectId, lang: built.lang, chaptersCount: built.summary.chapters.length, threeLinesCount: built.summary.threeLines.length };
 }
 
-export async function askVideoQuestion({ projectId, question, uiLang, db: customDb } = {}) {
+export function saveNote({ projectId, cueIndex = 0, startSec = 0, endSec = 0, highlightColor = '', memo = '', phraseSrc = '', phraseDst = '', sourceText = '', targetText = '', db: customDb } = {}) {
   const db = customDb || createDb();
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!project) throw new Error(`Project not found: ${projectId}`);
-  const subs = readJsonSafe(path.join(project.work_dir, 'subs.json'), { cues: [], meta: {} });
-  return answerProjectQuestion({
-    question: String(question || ''),
-    meta: subs.meta || { title: project.title, duration: project.duration },
-    cues: subs.cues || [],
-    uiLang: uiLang || project.target_lang || 'ko',
+  const note = upsertStudyNote(db, { projectId, cueIndex, startSec, endSec, highlightColor, memo, phraseSrc, phraseDst, sourceText, targetText });
+  return { ok: true, note };
+}
+
+export function listLibrary({ db: customDb } = {}) {
+  const db = customDb || createDb();
+  const out = searchStudyLib(db, { q: '', page: 1, pageSize: 100 });
+  return out.items.map((item) => {
+    const project = db.prepare('SELECT work_dir, target_lang FROM projects WHERE id = ?').get(item.id);
+    const subs = project?.work_dir ? readJsonSafe(path.join(project.work_dir, 'subs.json'), { cues: [] }) : { cues: [] };
+    const cov = computeTranslationCoverage(subs?.cues || [], project?.target_lang || 'ko');
+    return {
+      id: item.id,
+      title: item.title,
+      channel: item.channel,
+      duration: item.duration,
+      rightsType: item.rights_type,
+      status: item.status,
+      cueCount: cov.total,
+      translatedPct: cov.pct,
+      expressionCount: item.expressionCount,
+    };
   });
 }
 

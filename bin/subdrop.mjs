@@ -49,23 +49,23 @@ function openBrowser(url) {
 
 function printHelp(lang) {
   const ko = lang === 'ko';
-  console.log(ko ? `subdrop — 로컬 우선 이중언어 영상 학습 & 모션그래픽 믹스 도구
+  console.log(ko ? `subdrop — 결정적 영상 자막 추출 · 로컬 학습 플레이어 (내 Claude와 MCP 연동)
 
 사용법:
-  subdrop                          로컬 앱 실행 (기본: http://127.0.0.1:8830)
-  subdrop <url|file> [-o dir]      헤드리스로 자막·읽기 문서 생성
-  subdrop doctor [--lang ko|en]    ffmpeg, yt-dlp, whisper, AI, Chrome 점검
+  subdrop open                     로컬 학습 플레이어 실행 (기본: http://127.0.0.1:8830)
+  subdrop get <url|file> [-o dir]  다운로드·자막 추출(Whisper/YouTube) 후 파일 저장 (AI 미포함)
+  subdrop doctor [--lang ko|en]    ffmpeg, yt-dlp, Whisper, Chrome 점검
   subdrop setup [--dry-run]        Claude Desktop / Code / Cursor / Codex MCP 자동 등록
   subdrop setup --uninstall        등록한 MCP 설정 제거
   subdrop reset-demo --yes         샘플(NASA)만 초기화 (내 영상·노트 유지)
   subdrop mcp                      stdio MCP 서버 실행
   subdrop --version                버전 출력
-` : `subdrop — local-first bilingual video study & motion-graphics mix tool
+` : `subdrop — deterministic video transcript extractor & local study player (connect Claude via MCP)
 
 Usage:
-  subdrop                          Start the local app (default: http://127.0.0.1:8830)
-  subdrop <url|file> [-o dir]      Process a video headlessly into subtitles and study.md
-  subdrop doctor [--lang ko|en]    Check ffmpeg, yt-dlp, whisper, AI provider, and Chrome
+  subdrop open                     Start the local study player (default: http://127.0.0.1:8830)
+  subdrop get <url|file> [-o dir]  Download & extract timed cues (YouTube captions or local Whisper; no AI inside)
+  subdrop doctor [--lang ko|en]    Check ffmpeg, yt-dlp, Whisper, Chrome, and optional Claude CLI
   subdrop setup [--dry-run]        Register MCP in Claude Desktop / Code / Cursor / Codex
   subdrop setup --uninstall        Remove registered MCP entries
   subdrop reset-demo --yes         Reset the NASA sample only (keeps your videos & notes)
@@ -147,7 +147,7 @@ async function main() {
     return;
   }
 
-  if (cmd === 'start' || cmd === 'serve') {
+  if (cmd === 'open' || cmd === 'start' || cmd === 'serve') {
     // NEVER attempt to run npm run build at runtime (VERIFY A4).
     const distIndex = path.join(APP_ROOT, 'dist', 'index.html');
     if (!fs.existsSync(distIndex)) {
@@ -167,15 +167,19 @@ async function main() {
     return;
   }
 
-  // Headless single-video processing: subdrop <url|file> [-o dir]
+  // Deterministic transcript extraction: subdrop get <url|file> [-o dir] (or subdrop <url|file>)
+  const targetInput = cmd === 'get' ? positionals[1] : cmd;
+  if (!targetInput) {
+    printHelp(lang);
+    process.exit(1);
+  }
   const { processVideo } = await import('../server/sdk.mjs');
   const outDir = flags.out ? String(flags.out) : process.cwd();
   const res = await processVideo({
-    urlOrPath: cmd,
+    urlOrPath: targetInput,
     outDir,
     targetLang: flags.to || (lang === 'en' ? 'en' : 'ko'),
     rightsType: flags.rights || 'personal_study',
-    llmProvider: flags.mock ? 'mock' : undefined,
     whisperProvider: flags.mock ? 'mock' : undefined,
   });
   console.log(JSON.stringify(res, null, 2));

@@ -14,7 +14,6 @@ import { cuesToAss } from '../server/engine/documents.mjs';
 import { resolveSourceInput } from '../server/engine/sources.mjs';
 import { startServer } from '../server/index.mjs';
 import { createSubdropMcpServer } from '../server/mcp.mjs';
-import { renderMotionStageHtml } from '../packages/core/src/motion-stage.mjs';
 import { upsertStudyNote } from '../server/engine/study.mjs';
 
 test('R6 #1 & #2: SM-2 scheduling and local shadowing word diff', () => {
@@ -39,10 +38,11 @@ test('R6 #1 & #2: SM-2 scheduling and local shadowing word diff', () => {
   assert.equal(diff.words.find((w) => w.word === 'reliably.')?.matched, true);
 });
 
-test('R6 #3, #4, #5: MV3 extension, playlist resolver, ASS 2-line export, brand preset rendering', () => {
+test('R6 #3, #4, #5: MV3 extension, playlist resolver, ASS 2-line export', () => {
   const manifest = JSON.parse(fs.readFileSync(path.resolve('packages/extension/manifest.json'), 'utf8'));
   assert.equal(manifest.manifest_version, 3);
   assert.ok(manifest.content_scripts[0].matches[0].includes('youtube.com/watch'));
+  assert.ok(manifest.host_permissions.includes('http://127.0.0.1:*/*'));
   const contentJs = fs.readFileSync(path.resolve('packages/extension/content.js'), 'utf8');
   assert.ok(!contentJs.includes('.html5-video-player')); // Never overlays the player
 
@@ -56,18 +56,9 @@ test('R6 #3, #4, #5: MV3 extension, playlist resolver, ASS 2-line export, brand 
   assert.ok(ass.includes('[Script Info]'));
   assert.ok(ass.includes('[V4+ Styles]'));
   assert.ok(ass.includes('Dialogue: 0,0:00:01.20,0:00:04.50,Primary,,0,0,0,,달로 돌아갑니다.\\N{\\rSecondary}Returning to the moon.'));
-
-  const htmlPaper = renderMotionStageHtml(
-    [{ id: 'm1', type: 'chapter', start: 0, end: 6, chapterNo: 1, title: 'Test', accent: '#2563EB' }],
-    1.5,
-    { aspect: '16:9', lang: 'en', brandPreset: { font: 'serif', accent: '#0D9488', cardStyle: 'paper' } }
-  );
-  assert.ok(htmlPaper.includes('is-style-paper'));
-  assert.ok(htmlPaper.includes('is-font-serif'));
-  assert.ok(htmlPaper.includes('#0D9488'));
 });
 
-test('R6 live API routes: review due/grade, motion preset, remake scene, ASS, playlist queue, shadowing mock', async () => {
+test('R6 live API routes: review due/grade, ASS, translation/summary PUT, playlist queue, shadowing mock', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'subdrop-r6-api-'));
   const port = 21000 + Math.floor(Math.random() * 6000);
   const { server, db } = await startServer({ dataDir, port });
@@ -97,29 +88,20 @@ test('R6 live API routes: review due/grade, motion preset, remake scene, ASS, pl
     const gradeJson = await gradeRes.json();
     assert.equal(gradeJson.nextIntervalDays, 1);
 
-    // Motion brand preset round-trip
-    const savePr = await fetch(`${base}/api/library/motion-preset`, {
-      method: 'PUT', headers: hdr, body: JSON.stringify({ font: 'serif', accent: '#0D9488', cardStyle: 'paper' }),
-    });
-    assert.equal(savePr.status, 200);
-    const getPr = await fetch(`${base}/api/library/motion-preset`, { headers: { 'X-Subdrop-Token': token } });
-    assert.equal((await getPr.json()).preset.cardStyle, 'paper');
-
     // ASS export
     const assRes = await fetch(`${base}/api/projects/nasa-moon-base/export/ass`, { headers: { 'X-Subdrop-Token': token } });
     assert.equal(assRes.status, 200);
     assert.ok((await assRes.text()).includes('ScriptType: v4.00+'));
 
-    // Remake single scene (deterministic mock fallback in test mode)
-    const m0 = await (await fetch(`${base}/api/projects/nasa-moon-base/motion`, { headers: { 'X-Subdrop-Token': token } })).json();
-    assert.ok(m0.scenes.length >= 1);
-    const targetId = m0.scenes[0].id;
-    const remakeRes = await fetch(`${base}/api/projects/nasa-moon-base/motion/remake/${targetId}`, {
-      method: 'POST', headers: hdr, body: JSON.stringify({ lang: 'ko' }),
+    // Removed built-in motion routes return 404 (R8/R9)
+    const oldMotion = await fetch(`${base}/api/library/motion-preset`, { headers: { 'X-Subdrop-Token': token } });
+    assert.equal(oldMotion.status, 404);
+
+    // PUT /translation alignment validation rejects mismatched count with 400
+    const badTr = await fetch(`${base}/api/projects/nasa-moon-base/translation`, {
+      method: 'PUT', headers: hdr, body: JSON.stringify({ targetLang: 'ko', items: [{ id: 0, text: '부분만' }] }),
     });
-    assert.equal(remakeRes.status, 200);
-    const remakeJson = await remakeRes.json();
-    assert.equal(remakeJson.scenes.length, m0.scenes.length);
+    assert.equal(badTr.status, 400);
 
     // Playlist queue & combined queue status
     const qRes = await fetch(`${base}/api/library/playlist/queue`, {

@@ -2,8 +2,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { getServerConfig, resolveDataDir } from '../config.mjs';
-import { buildCleanClaudeEnv } from './providers/claude-cli.mjs';
-import { getEffectiveSttConfig, resolveEffectiveAiConfig } from './providers/index.mjs';
 
 function tryExec(cmd, args, opts = {}) {
   try {
@@ -14,6 +12,9 @@ function tryExec(cmd, args, opts = {}) {
   }
 }
 
+/**
+ * Deterministic local environment diagnostics (R9 kordoc model: zero AI keys or LLM SDKs required).
+ */
 export async function runDoctorChecks(dataDir, { lang = 'en' } = {}) {
   const isKo = String(lang || 'en').toLowerCase().startsWith('ko');
   const cfg = getServerConfig();
@@ -72,68 +73,44 @@ export async function runDoctorChecks(dataDir, { lang = 'en' } = {}) {
       } catch {}
     }
   }
-  const stt = getEffectiveSttConfig(dir);
   const wcppOk = tryExec(cfg.whisperCppBin, ['--help']).ok && Boolean(cfg.whisperCppModel) && fs.existsSync(cfg.whisperCppModel);
-  const hasWhisper =
-    stt.provider === 'whisper-cpp' ? wcppOk :
-    stt.provider === 'openai-stt' ? Boolean(stt.baseUrl) :
-    stt.provider === 'mock' ? true :
-    mods.mlx_whisper || mods.faster_whisper || wcppOk;
+  const hasWhisper = mods.mlx_whisper || mods.faster_whisper || wcppOk;
 
   checks.push({
     key: 'whisper',
-    name: isKo ? `음성 인식 백엔드 (${stt.provider})` : `Speech-to-text backend (${stt.provider})`,
+    name: isKo ? '로컬 음성 인식 (Whisper)' : 'Local transcription (Whisper)',
     status: hasWhisper ? 'ok' : 'warn',
     detail: hasWhisper
       ? `mlx=${mods.mlx_whisper}, faster-whisper=${mods.faster_whisper}, whisper.cpp=${wcppOk} (${workingPy.split('/').pop()})`
-      : (isKo ? '로컬 Whisper 미준비 (자막 있는 YouTube 영상은 그대로 동작해요)' : 'No local Whisper backend ready (YouTube videos with captions still work)'),
+      : (isKo ? '로컬 Whisper 미준비 (자막 있는 YouTube 영상은 그대로 추출돼요)' : 'No local Whisper ready (YouTube videos with captions still work)'),
     install: hasWhisper
       ? ''
       : isMac && isArm64
-        ? (isKo ? 'pip install mlx-whisper   # 또는 WHISPER_PYTHON=/경로/python 설정' : 'pip install mlx-whisper   # or set WHISPER_PYTHON=/path/to/venv/bin/python')
+        ? (isKo ? 'pip install mlx-whisper   # 또는 WHISPER_PYTHON=/경로/python 설정' : 'pip install mlx-whisper   # or set WHISPER_PYTHON=/path/to/python')
         : 'pip install faster-whisper',
-  });
-
-  const ai = await resolveEffectiveAiConfig({ dataDir: dir });
-  const claudeVer = tryExec(cfg.claudeBin, ['--version'], { env: buildCleanClaudeEnv() });
-  let claudeLoggedIn = false;
-  if (claudeVer.ok) {
-    const auth = tryExec(cfg.claudeBin, ['auth', 'status'], { env: buildCleanClaudeEnv() });
-    if (auth.ok) {
-      try { claudeLoggedIn = Boolean(JSON.parse(auth.out).loggedIn); } catch {}
-    }
-  }
-  const aiOk =
-    ai.provider === 'claude-cli' ? claudeVer.ok && claudeLoggedIn :
-    ai.provider === 'ollama' || ai.provider === 'openai-compatible' ? Boolean(ai.baseUrl) :
-    ai.provider === 'mock' ? true :
-    Boolean(ai.apiKey);
-
-  checks.push({
-    key: 'ai',
-    name: isKo ? `AI 연결 (${ai.provider})` : `AI provider (${ai.provider})`,
-    status: aiOk ? 'ok' : 'warn',
-    detail: ai.provider === 'claude-cli'
-      ? claudeVer.ok
-        ? `${claudeVer.out} · ${isKo ? (claudeLoggedIn ? '로그인됨' : '로그인 필요') : (claudeLoggedIn ? 'logged in' : 'not logged in')}`
-        : (isKo ? 'claude CLI 없음' : 'claude CLI not found')
-      : `model=${ai.model}`,
-    install: ai.provider === 'claude-cli' && !claudeVer.ok
-      ? (isKo ? 'Claude Code를 설치한 뒤 `claude auth login`을 실행해 주세요' : 'Install Claude Code, then run `claude auth login`')
-      : ai.provider === 'claude-cli' && !claudeLoggedIn
-        ? 'claude auth login'
-        : !aiOk ? (isKo ? '설정에서 API 키 또는 Ollama 주소를 입력해 주세요' : 'Add your API key or Ollama URL in Settings') : '',
   });
 
   const chromeOk = Boolean(cfg.chromePath) || tryExec('which', ['google-chrome']).ok || tryExec('which', ['chromium']).ok;
   checks.push({
     key: 'chrome',
-    name: isKo ? '헤드리스 Chrome (모션 내보내기·PDF)' : 'Headless Chrome (MP4 export & PDF)',
+    name: isKo ? '헤드리스 Chrome (자막 입히기·PDF)' : 'Headless Chrome (burn-in & PDF)',
     status: chromeOk ? 'ok' : 'warn',
     detail: chromeOk
       ? (isKo ? '사용 가능' : 'available')
-      : (isKo ? '없음 (브라우저 미리보기는 정상 동작해요)' : 'not found (browser preview still works)'),
+      : (isKo ? '없음 (읽기·SRT/VTT/ASS 내보내기는 정상 동작해요)' : 'not found (player and SRT/VTT/ASS exports still work)'),
     install: chromeOk ? '' : isMac ? 'brew install --cask google-chrome' : 'npx playwright-core install chromium',
+  });
+
+  // Optional Claude MCP connection check (informational only — never required for deterministic core!)
+  const claudeVer = tryExec(cfg.claudeBin || 'claude', ['--version']);
+  checks.push({
+    key: 'claude',
+    name: isKo ? 'Claude 연결 (선택: 번역·요약·모션)' : 'Claude CLI (optional: translate, summarize, motion)',
+    status: claudeVer.ok ? 'ok' : 'warn',
+    detail: claudeVer.ok
+      ? `${claudeVer.out} · ${isKo ? 'MCP 연결: npx subdrop setup' : 'Connect MCP: npx subdrop setup'}`
+      : (isKo ? '미설치 (번역·요약·모션은 내 Claude가 MCP로 처리해요)' : 'not found (optional — connect Claude via MCP for translation & summary)'),
+    install: claudeVer.ok ? '' : 'npm install -g @anthropic-ai/claude-code && npx subdrop setup',
   });
 
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

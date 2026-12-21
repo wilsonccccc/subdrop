@@ -10,7 +10,6 @@ import {
   ensureDataDirs,
   getServerConfig,
 } from '../config.mjs';
-import { getSetting, setSetting } from '../db.mjs';
 import { safeJoin, sanitizePublicProject } from '../security.mjs';
 import { enqueueProjectPipeline, execCmd, fetchSourceMetadata } from '../engine/pipeline.mjs';
 import { getDueReviews, recordReviewResult } from '../engine/review.mjs';
@@ -63,29 +62,6 @@ export function createLibraryRouter(db) {
     const result = recordReviewResult(db, String(req.params.noteId), q);
     if (!result) return res.status(404).json({ error: 'Expression note not found.' });
     res.json(result);
-  });
-
-  // R6 #5: Local Motion-Graphics brand preset (font, accent, cardStyle)
-  router.get('/motion-preset', (_req, res) => {
-    let preset = { font: 'pretendard', accent: '#FF5A36', cardStyle: 'glass' };
-    try {
-      const raw = getSetting(db, 'motion_brand_preset', '');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') preset = { ...preset, ...parsed };
-      }
-    } catch {}
-    res.json({ preset });
-  });
-
-  router.put('/motion-preset', (req, res) => {
-    const b = req.body || {};
-    const font = ['pretendard', 'system', 'serif'].includes(b.font) ? b.font : 'pretendard';
-    const cardStyle = ['glass', 'paper', 'minimal'].includes(b.cardStyle) ? b.cardStyle : 'glass';
-    const accent = /^#[0-9a-fA-F]{6}$/.test(String(b.accent || '')) ? String(b.accent) : '#FF5A36';
-    const preset = { font, accent, cardStyle };
-    setSetting(db, 'motion_brand_preset', JSON.stringify(preset));
-    res.json({ ok: true, preset });
   });
 
   // R6 #4: Playlists & channels — inspect entries without downloading

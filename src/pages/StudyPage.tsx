@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { Copy, Download, Lock, Music, Sparkles, Subtitles } from 'lucide-react';
 import { Dict, UiLang } from '../i18n';
-import { apiFetch, getSessionToken, isStaticDemoMode } from '../lib/api';
+import { apiFetch, downloadWithToken, getSessionToken, isStaticDemoMode } from '../lib/api';
 import { formatDuration } from '../lib/format';
 import { CueItem, VideoStage, VideoStageHandle } from '../components/VideoStage';
 import { ShadowingPanel } from '../components/ShadowingPanel';
 import { ParagraphDoc, StudyNoteItem, StudyTranscript } from '../components/StudyTranscript';
 import { StudySummary, SummaryDoc } from '../components/StudySummary';
 import { StudyNotes } from '../components/StudyNotes';
-import { MotionMixPanel, MotionScene } from '../components/MotionMixPanel';
 import { ProgressPanel } from '../components/ProgressPanel';
 
 interface ProjectMeta {
@@ -29,19 +29,16 @@ interface ProjectMeta {
   eta_sec: number | null;
   error_msg: string;
   has_local_video: number;
-  export_16x9_status: string;
-  export_9x16_status: string;
   burn_status?: string;
-  hasExport16?: boolean;
-  hasExport9?: boolean;
   hasBurnMp4?: boolean;
+  hasSummary?: boolean;
+  coverage?: { total: number; translated: number; missingIds: number[]; pct: number };
 }
 
 interface ProjectBundle {
   project: ProjectMeta;
   cues: CueItem[];
   readerDoc: { chapters: { no: number; title: string; start: number; end: number; note?: string }[]; paragraphs: ParagraphDoc[] };
-  motion: MotionScene[];
   notes: StudyNoteItem[];
 }
 
@@ -58,13 +55,14 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
 
   const [bundle, setBundle] = useState<ProjectBundle | null>(null);
   const [summary3, setSummary3] = useState<{ text: string; start: number }[]>([]);
-  const [tab, setTab] = useState<'read' | 'summary' | 'notes' | 'motion'>('read');
+  const [tab, setTab] = useState<'read' | 'summary' | 'notes'>('read');
   const [displayMode, setDisplayMode] = useState<'both' | 'ko' | 'en'>('both');
   const [currentTime, setCurrentTime] = useState(0);
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [loopRange, setLoopRange] = useState<[number, number] | null>(null);
   const [rate, setRate] = useState(1);
   const [dueCount, setDueCount] = useState(0);
+  const [burnBusy, setBurnBusy] = useState(false);
   const [showDoneToast, setShowDoneToast] = useState(false);
   const [errorText, setErrorText] = useState('');
 
@@ -80,9 +78,11 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
       const data = await apiFetch<ProjectBundle>(`/api/projects/${projectId}?lang=${lang}`);
       setBundle(data);
       setErrorText('');
-      const sum = await apiFetch<{ summary: SummaryDoc }>(`/api/projects/${projectId}/summary?lang=${lang}`).catch(() => null);
+      const sum = await apiFetch<{ summary: SummaryDoc | null }>(`/api/projects/${projectId}/summary?lang=${lang}`).catch(() => null);
       if (sum?.summary?.threeLines) {
         setSummary3(sum.summary.threeLines.map((x) => ({ text: x.text || '', start: Number(x.start || 0) })));
+      } else {
+        setSummary3([]);
       }
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Failed to load project.');
@@ -94,7 +94,6 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
     void loadBundle();
   }, [projectId, lang]);
 
-  // Live SSE progress updates while processing or exporting
   useEffect(() => {
     if (isStaticDemoMode()) return;
     const tok = getSessionToken();
@@ -102,9 +101,9 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
     es.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
-        if (msg.type === 'export' || msg.type === 'burn') {
+        if (msg.type === 'burn') {
           if (msg.stage === 'done') {
-            onToast(msg.type === 'burn' ? dict.motion.burnDone : dict.motion.exportDone);
+            onToast(dict.exports.burnDone);
             void loadBundle();
           }
           return;
@@ -134,9 +133,6 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
             },
           };
         });
-        if (msg.status === 'processing' && msg.stage === 'translate') {
-          void apiFetch<ProjectBundle>(`/api/projects/${projectId}?lang=${lang}`).then(setBundle).catch(() => {});
-        }
       } catch {}
     };
     return () => es.close();
@@ -157,7 +153,6 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
 
   const currentCue = activeCueIdx >= 0 ? cues[activeCueIdx] : null;
 
-  // Enforce sentence repeat loop
   useEffect(() => {
     if (!loopEnabled || !loopRange) return;
     if (currentTime >= loopRange[1]) {
@@ -174,7 +169,6 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
     return cur;
   }, [chapters, currentTime]);
 
-  // Keyboard shortcuts matching study_prototype.html
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -210,6 +204,32 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
   }
 
   const p = bundle.project;
+  const canExport = p.rights_type !== 'personal_study' && !isStaticDemoMode();
+  const needsClaude = p.status === 'completed' && ((p.coverage && p.coverage.pct < 100) || p.hasSummary === false);
+  const claudePrompt = dict.claude.translatePrompt.replace('{id}', p.id);
+
+  const handleCopyPrompt = async (txt: string) => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      onToast(dict.claude.copied);
+    } catch {
+      onToast(txt);
+    }
+  };
+
+  const handleBurn = async () => {
+    if (!canExport) return;
+    setBurnBusy(true);
+    try {
+      await apiFetch(`/api/projects/${p.id}/burn`, { method: 'POST', body: JSON.stringify({ aspect: '16:9', lang }) });
+      onToast(dict.exports.exporting);
+      void loadBundle();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Burn failed.');
+    } finally {
+      setBurnBusy(false);
+    }
+  };
 
   return (
     <div className="sd-study-grid">
@@ -280,6 +300,36 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
           onSetRate={setRate}
           onToast={onToast}
         />
+
+        {/* Compact deterministic exports strip (SRT / VTT / ASS / rights-gated Burn MP4 & MP3) */}
+        <div className="sd-card" style={{ marginTop: 12, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="sd-chip" disabled={isStaticDemoMode()} onClick={() => void downloadWithToken(`/api/projects/${p.id}/export/srt?lang=${lang}`, `${p.id}.srt`)}>
+              <Subtitles size={12} /> SRT
+            </button>
+            <button type="button" className="sd-chip" disabled={isStaticDemoMode()} onClick={() => void downloadWithToken(`/api/projects/${p.id}/export/vtt?lang=${lang}`, `${p.id}.vtt`)}>
+              <Subtitles size={12} /> VTT
+            </button>
+            <button type="button" className="sd-chip" disabled={isStaticDemoMode()} onClick={() => void downloadWithToken(`/api/projects/${p.id}/export/ass?lang=${lang}`, `${p.id}.ass`)}>
+              <Subtitles size={12} /> ASS
+            </button>
+            <button type="button" className="sd-chip" disabled={!canExport || burnBusy || p.burn_status === 'processing'} onClick={() => void handleBurn()}>
+              {p.rights_type === 'personal_study' && <Lock size={11} />} {p.burn_status === 'processing' ? dict.exports.exporting : dict.exports.burnBtn}
+            </button>
+            {canExport && p.hasBurnMp4 && (
+              <button type="button" className="sd-chip" onClick={() => void downloadWithToken(`/api/projects/${p.id}/burn/download`, `${p.id}-subtitled.mp4`)}>
+                <Download size={12} /> {dict.exports.burnDownload}
+              </button>
+            )}
+            <button type="button" className="sd-chip" disabled={!canExport || !p.has_local_video} onClick={() => void downloadWithToken(`/api/projects/${p.id}/export/audio?lang=${lang}`, `${p.id}.mp3`)}>
+              <Music size={12} /> MP3
+            </button>
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--faint)', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Sparkles size={12} />
+            <span>{dict.claude.motionTip}</span>
+          </div>
+        </div>
       </aside>
 
       <main style={{ minWidth: 0 }}>
@@ -297,6 +347,20 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
           onRetry={() => void apiFetch(`/api/projects/${p.id}/retry`, { method: 'POST' }).then(loadBundle)}
         />
 
+        {needsClaude && !isStaticDemoMode() && (
+          <div className="sd-card" data-testid="claude-prompt-banner" style={{ marginBottom: 14, padding: '10px 14px', background: 'var(--accent-soft)', borderColor: 'rgba(255,90,54,0.28)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', marginBottom: 2 }}>
+                {dict.claude.untranslatedHeading} ({p.coverage?.pct ?? 0}%)
+              </div>
+              <code className="mono" style={{ fontSize: 11.5, color: 'var(--ink)', overflowWrap: 'anywhere' }}>{claudePrompt}</code>
+            </div>
+            <button type="button" className="sd-btn primary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => void handleCopyPrompt(claudePrompt)}>
+              <Copy size={12} /> {dict.claude.copyBtn}
+            </button>
+          </div>
+        )}
+
         <div className="sd-tabs">
           <button type="button" className={`sd-tab${tab === 'read' ? ' on' : ''}`} onClick={() => setTab('read')}>
             {dict.tabs.read}
@@ -307,10 +371,6 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
           <button type="button" className={`sd-tab${tab === 'notes' ? ' on' : ''}`} onClick={() => setTab('notes')}>
             {dict.tabs.notes}
             {bundle.notes.length > 0 && <sup>{bundle.notes.length}</sup>}
-          </button>
-          <button type="button" className={`sd-tab${tab === 'motion' ? ' on' : ''}`} onClick={() => setTab('motion')} data-testid="tab-motion">
-            {dict.tabs.motion}
-            {bundle.motion.length > 0 && <sup>{bundle.motion.length}</sup>}
           </button>
 
           {tab === 'read' && (
@@ -360,6 +420,7 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
             dict={dict}
             lang={lang}
             onSeek={(sec) => stageRef.current?.seekTo(sec)}
+            onToast={onToast}
           />
         )}
 
@@ -376,32 +437,6 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
                 onToast(dict.read.deletedToast);
               });
             }}
-          />
-        )}
-
-        {tab === 'motion' && (
-          <MotionMixPanel
-            projectId={p.id}
-            sourceUrl={p.source_url}
-            duration={p.duration}
-            rightsType={p.rights_type}
-            attribution={p.attribution}
-            hasLocalVideo={Boolean(p.has_local_video)}
-            export16Status={p.export_16x9_status}
-            export9Status={p.export_9x16_status}
-            burnStatus={p.burn_status || 'idle'}
-            hasExport16={Boolean(p.hasExport16)}
-            hasExport9={Boolean(p.hasExport9)}
-            hasBurnMp4={Boolean(p.hasBurnMp4)}
-            scenes={bundle.motion}
-            cues={cues}
-            currentTime={currentTime}
-            dict={dict}
-            lang={lang}
-            onScenesChange={(next) => setBundle((prev) => (prev ? { ...prev, motion: next } : prev))}
-            onSeek={(sec) => stageRef.current?.seekTo(sec)}
-            onToast={onToast}
-            onRefreshProject={() => void loadBundle()}
           />
         )}
       </main>

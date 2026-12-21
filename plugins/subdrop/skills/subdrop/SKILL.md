@@ -1,22 +1,24 @@
 ---
 name: subdrop
-description: Make bilingual study notes from any public video link, answer cited questions, and quiz yourself on what you watched using the local subdrop MCP server.
+description: Study any public video with your local subdrop MCP server — extract timed transcripts deterministically, translate every cue back via save_translation, save grounded summaries/notes, and quiz yourself.
 ---
 
-# subdrop skill
+# subdrop skill ("study this video")
 
-Use the `subdrop` MCP tools when the user asks to **"make study notes from this link"**, ask questions about a video, or **"quiz me on the last video"**:
+`subdrop` contains **no AI inside** (just like `kordoc`): `subdrop` handles deterministic downloading (`yt-dlp`), local transcription (`Whisper`), strict cue-ID alignment validation, local storage, and SRT/VTT/ASS/burn-in exports. **You (Claude)** do the translation, summarization, Q&A, quizzes, and optional motion explainers.
 
-## Workflow: "make study notes from this link"
-1. Call `subtitle_video` with the public video URL (or local file path) and target language (`ko` or `en`).
-2. Call `summarize_video` to retrieve the timestamp-grounded 3-line summary, key points, chapters, quotes, and action items.
-3. Call `get_transcript` only when the user wants full cues or SRT/VTT/TXT export.
-4. Present clean, scannable study notes with `[mm:ss]` citations and source attribution.
+## Workflow: "study this video: <url or path>"
 
-## Workflow: "ask a question" / "quiz me on the last video"
-- Call `ask_video` with `projectId`, `question`, and matching `uiLang` to answer strictly from transcript evidence.
-- Call `get_due_reviews` to list saved expressions due for SM-2 review today.
-- Call `quiz_video` (omit `projectId` for the latest studied video) and run an interactive Q&A quiz one card at a time.
-- Call `get_study_notes` or `search_library` to look up highlights, memos, and saved expressions across videos.
+1. **Extract timed source cues:** call `get_video` with `urlOrPath` (and `rightsType`: `own` | `licensed` | `personal_study`, default `personal_study`).
+2. **Read cues:** call `get_transcript` (`format: "json"`) to inspect every cue `{ id, start, end, en, ko }`.
+3. **Translate & save back:** translate every cue accurately into the user's language (`ko` or `en`), preserving numbers and proper nouns, then call `save_translation` with `{ projectId, targetLang, items: [{ id, text }, ...] }`.
+   - For long videos (>120 cues), save in chunks using `allowPartial: true`, then verify `coveragePct === 100` (`missingIds: []`).
+   - `subdrop` deterministically rejects unknown IDs, duplicates, empty lines, or mismatched counts — fix any reported IDs and retry.
+4. **Summarize & chapter:** call `save_summary` with timestamp-grounded `threeLines`, `keyPoints`, `chapters`, `quotes` (verbatim lines only), and `actionItems`.
+5. **Highlight key phrases (optional):** call `save_note` to save useful expressions into the user's SM-2 daily review loop.
+6. **Report cleanly:** share the 3-line summary, chapters with `[mm:ss]` citations, and tell the user they can open the local player (`npx subdrop open`) to study.
 
-Always remind users that MP4 export is enabled only for videos they own or have permission/license to use.
+## Other workflows
+- **"Quiz me on the last video":** call `get_due_reviews` or `quiz_video` and run an interactive flashcard quiz one question at a time.
+- **"Ask this video":** call `get_transcript` and answer strictly from the transcript with `[mm:ss]` citations.
+- **"Make a motion explainer":** follow `plugins/subdrop/skills/motion-explainer/SKILL.md` (`docs/motion-guideline.md`). Only export/publish own or licensed/CC videos.
