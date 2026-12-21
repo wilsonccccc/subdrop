@@ -1,186 +1,192 @@
 # subdrop
 
-**Every English-only video. In your language. All of it.**
+**영어로만 된 영상, 전부 한국어로 만들어버리겠다.**
 
 [![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
 
-*AI experts kept talking in English only, and I wanted to listen in Korean — so I built this. — UCHAL*
+*AI 전문가들은 영어로만 떠들고, 저는 한국어로 듣고 싶어서 만들었습니다. — UCHAL*
 
-Drop one link, and your own Claude (or GPT) translates every single line into your language.
-Click any line below the video to jump straight there. Personal, local study tool.
+링크 하나 던지면, 내 Claude(또는 GPT)가 한 줄도 안 빼고 한국어 자막을 달아 줍니다.
+문장을 누르면 바로 그 장면으로 이동하는, 내 컴퓨터 전용 공부 도구예요.
 
-[한국어 (메인 페이지)](README.ko.md) · [Usage](docs/usage.md) · [Changelog](CHANGELOG.md) · [Legal](docs/LEGAL.md)
+[English](README.en.md) · [사용법](docs/usage.ko.md) · [변경 이력](CHANGELOG.md) · [권리 안내](docs/LEGAL.md)
 
-![Real subdrop study player on a CC BY AI researcher interview with bilingual subtitles](docs/readme-hero.gif)
+![실제 CC BY AI 연구자 인터뷰에 한국어·영어 두 줄 자막을 달아 재생한 subdrop 화면](docs/readme-hero.gif)
 <sub>Video: Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away — Palisade Research, CC BY (YouTube). Not affiliated.</sub>
 
-- 🎤 **15-minute English speech: 188 out of 188 lines translated. Missing: 0.** *(about 80 s with Claude)*
-- 🧠 **0 AI inside the app. Your own Claude (or GPT) does the thinking.**
-- 🏠 **All on your computer. API keys stored: 0.**
+- 🎤 **15분짜리 영어 연설, 188줄 중 188줄 번역. 빠진 줄 0.** *(Claude로 약 80초)*
+- 🧠 **앱 안에 AI 0개. 머리는 내 Claude(또는 GPT)가 씁니다.**
+- 🏠 **전부 내 컴퓨터에서. API 키 저장 0.**
 
-If this saved your brain a few rewind loops, toss a ⭐!
-
----
-
-## When you'll reach for it
-
-- 🔥 **A big AI interview just dropped, English only.** Don't wait for someone to summarize it. Watch it in your language the same day.
-- 🎙 **Hour-long podcasts and conference talks.** Missed a sentence? Tap it and the video jumps back.
-- 📝 **Quoting for a report or deck.** Original and translation sit line by line, so you can check before you quote.
-- 🧠 **Language practice on the side.** Bilingual lines, highlights, notes and review cards.
-
-### How is this different from auto-translated captions?
-
-- **Auto-translate:** cut mid-sentence, translated chunk by chunk with no context, so technical terms get mangled.
-- **subdrop:** your own Claude **reads the whole video and translates in context**, keeping terms like "chain of thought" intact. Missing lines are caught when saving.
-- **And:** zero extra cost. Your existing Claude or GPT plan, running only on your machine.
+마음에 들었다면 ⭐ 하나만 던져 주세요. 그게 제일 큰 힘이에요.
 
 ---
 
-## Contents
+## 이럴 때 꺼내 쓰세요
 
-- [When you'll reach for it](#when-youll-reach-for-it)
-- [Quick Start](#quick-start)
-- [Install & Connect](#install--connect)
-- [Any Language](#any-language)
-- [Features](#features)
-- [Verified Results](#verified-results)
-- [FAQ](#faq)
-- [Personal Use & Legal](#personal-use--legal)
-- [Maker](#maker)
+- 🔥 **AI 업계 인터뷰가 막 올라왔는데 영어뿐일 때.** 누가 한국어로 정리해 주길 기다리면 이미 지난 얘기가 됩니다. 올라온 날 바로 한국어로 봅니다.
+- 🎙 **1시간짜리 해외 팟캐스트·컨퍼런스 발표.** 듣다 놓친 문장은 누르면 그 장면으로 되감깁니다.
+- 📝 **보고서·발표에 인용할 문장이 필요할 때.** 원문과 번역이 한 줄씩 붙어 있어서 그대로 확인하고 가져다 씁니다.
+- 🧠 **영어 공부까지 덤으로.** 두 줄 자막으로 보고, 형광펜·메모·복습 카드로 남깁니다.
+
+### 유튜브 자동 번역이랑 뭐가 달라요?
+
+- **자동 번역:** 문장 중간에서 끊기고, 앞뒤 맥락 없이 한 조각씩 기계 번역 → 전문 용어가 엉망이 됩니다.
+- **subdrop:** 내 Claude가 **영상 전체를 읽고 문맥에 맞게** 번역 → "chain of thought"는 "사고 과정(chain of thought)"처럼 용어를 살립니다. 빠진 줄이 있으면 저장할 때 바로 잡아냅니다.
+- **게다가:** 추가 요금 0원. 이미 쓰는 Claude·GPT 구독 그대로, 내 컴퓨터에서만 돌아갑니다.
 
 ---
 
-## Quick Start
+## 목차
 
-1. **Install `subdrop` and connect your Claude or GPT (Codex)** below.
-2. Send one line *(always quote URLs containing `?` in zsh)*:
+- [이럴 때 꺼내 쓰세요](#이럴-때-꺼내-쓰세요)
+- [빠른 시작](#빠른-시작)
+- [설치 · 연결](#설치--연결)
+- [다른 나라 사용자](#다른-나라-사용자)
+- [주요 기능](#주요-기능)
+- [검증 결과](#검증-결과)
+- [자주 묻는 질문](#자주-묻는-질문)
+- [개인용 · 법적 안내](#개인용--법적-안내)
+- [만든 사람](#만든-사람)
+
+---
+
+## 빠른 시작
+
+1. 아래 [설치 · 연결](#설치--연결)로 **`subdrop`을 설치하고 내 Claude나 GPT(Codex)를 연결**합니다.
+2. 아래처럼 한 마디만 보냅니다 *(macOS zsh에서는 `?` 오류 방지를 위해 주소를 따옴표로 감싸 주세요)*.
 
 ```text
-translate this video into Japanese: 'https://www.youtube.com/watch?v=4dbeEN12S-U'
+이 영상 한국어 자막으로 번역해줘: 'https://www.youtube.com/watch?v=4dbeEN12S-U'
 ```
 
-3. Open `npx -y github:woocheol33/subdrop open` (`npm start` from source) and study with bilingual subtitles right below the video.
+3. `npx -y github:woocheol33/subdrop open`(소스 실행 시 `npm start`)을 열면 영상 아래 두 줄 자막으로 바로 공부할 수 있어요.
 
-> Files only without a browser: `npx -y github:woocheol33/subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
+> 브라우저 없이 자막 파일만 뽑기: `npx -y github:woocheol33/subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
 
 <details>
-<summary>Screenshots (study, setup, mobile)</summary>
+<summary>화면 미리보기 (학습 · 설정 · 모바일)</summary>
 
-![subdrop study screen](docs/screenshots/en/study_1440.png)
+![subdrop 학습 화면](docs/screenshots/ko/study_1440.png)
 
-![subdrop local setup screen](docs/screenshots/en/settings_1440.png)
+![subdrop 로컬 설정 화면](docs/screenshots/ko/settings_1440.png)
 
-![subdrop mobile study screen](docs/screenshots/en/study_390.png)
+![subdrop 모바일 학습 화면](docs/screenshots/ko/study_390.png)
 
 </details>
 
 ---
 
-## Install & Connect
+## 설치 · 연결
 
-Needs **Node.js `22.13+`**, **`ffmpeg`**, **`yt-dlp`**, and your own **Claude or GPT (Codex)**.
+준비물: **Node.js `22.13+`**, **`ffmpeg`**, **`yt-dlp`**, 본인 계정의 **Claude 또는 GPT(Codex)**.
 
 ```bash
-# macOS
+# macOS 한 줄 설치
 brew install ffmpeg yt-dlp
 
-# (Recommended) speech-to-text fallback when YouTube blocks captions
+# (권장) 음성 인식: 유튜브가 자막을 막을 때 자동으로 대신 받아 적어요
 pip3 install mlx-whisper   # Apple Silicon Mac
 
-# Run straight from GitHub
+# 실행 (깃허브에서 바로 받아 실행)
 npx -y github:woocheol33/subdrop open
 
-# Check setup
-npx -y github:woocheol33/subdrop doctor
+# 환경 점검
+npx -y github:woocheol33/subdrop doctor --lang ko
 ```
 
-### Connect Claude or GPT (Codex)
+### 내 Claude나 GPT(Codex)를 연결
 
-Supports `--dry-run` preview and `--uninstall` removal.
+`--dry-run` 미리보기, `--uninstall` 언제든 해제 가능.
 
-| Client | Command |
+| 클라이언트 | 명령어 |
 | --- | --- |
 | **Claude Desktop** | `npx -y github:woocheol33/subdrop setup` |
 | **Claude Code** | `npx -y github:woocheol33/subdrop setup --client claude-code` |
 | **Codex (GPT)** | `npx -y github:woocheol33/subdrop setup --client codex` |
 | **Cursor** | `npx -y github:woocheol33/subdrop setup --client cursor` |
 
-- Claude Code plugin: `claude plugin marketplace add woocheol33/subdrop` → `claude plugin install subdrop@subdrop`
-- MCP Registry: `io.github.woocheol33/subdrop` *(run directly: `npx -y github:woocheol33/subdrop mcp`)*
+- Claude Code 플러그인: `claude plugin marketplace add woocheol33/subdrop` → `claude plugin install subdrop@subdrop`
+- MCP Registry: `io.github.woocheol33/subdrop` *(직접 실행: `npx -y github:woocheol33/subdrop mcp`)*
 
 ---
 
-## Any Language
+## 다른 나라 사용자
 
-UI menus are Korean/English (auto from browser, fallback English). **Translated subtitles work in any language** — Japanese, Spanish, Chinese, French, German, Vietnamese, Arabic, Hebrew (RTL), Korean, and more.
+UI 메뉴는 한국어·영어(브라우저 자동 선택, 기본 영어)이며, **번역 자막은 일본어·스페인어·중국어·프랑스어·독일어·베트남어·아랍어·히브리어(RTL) 등 어떤 언어도 됩니다.**
 
-Install → connect Claude/GPT → say: **`translate this video into <language>`**.
+설치 → Claude/GPT 연결 → 한 마디면 끝:
 
----
+```text
+translate this video into <language>: 'https://www.youtube.com/watch?v=4dbeEN12S-U'
+```
 
-## Features
-
-- **Bilingual subtitles in your language:** sits below the YouTube video (no player overlay); click any line to jump.
-- **Line-count check:** `save_translation` checks every line number and count before saving.
-- **Optional extras:** timestamp-linked summaries, highlights/memos, review cards + Anki CSV, local shadowing (recording deleted right after), `SRT`/`VTT`/`ASS`/MD/PDF, playlists, Chrome/Edge extension ([`packages/extension`](packages/extension/README.md)), burn-in MP4/MP3 (own or licensed/CC only).
-
-### Extra: motion explainer (optional)
-
-No built-in motion engine. For own or CC/public-domain footage, ask your Claude to follow [`docs/motion-guideline.md`](docs/motion-guideline.md).
-
-![Before and after motion explainer authored by real claude CLI on NASA public-domain footage](docs/motion-explainer-example.gif)
-<sub>NASA public-domain footage (`https://www.youtube.com/watch?v=IwZVXmQdX1E`). Generated locally on your computer.</sub>
+영문 페이지: [README.en.md](README.en.md)
 
 ---
 
-## Verified Results
+## 주요 기능
 
-| Test | Result | Notes |
+- **한국어(원하는 언어) 두 줄 자막:** YouTube 영상 위에 덮지 않고 아래에 두며, 문장을 누르면 영상이 바로 이동합니다.
+- **누락 자동 검사:** `save_translation`이 줄 번호와 개수를 확인해 빠진 줄 없이 저장합니다.
+- **부가 기능 (선택):** 요약·챕터, 형광펜·메모, 복습 카드 + Anki CSV, 로컬 쉐도잉(녹음 직후 삭제), `SRT`/`VTT`/`ASS`/MD/PDF, 재생목록, Chrome/Edge 확장([`packages/extension`](packages/extension/README.md)), 자막 MP4/MP3(내 영상·허락/CC 전용).
+
+### 추가 기능: 모션 설명 영상 (선택)
+
+내장 모션 엔진은 없어요. 내 영상이나 CC·공공저작물 영상으로 짧은 설명 영상을 만들고 싶다면 내 Claude에게 [`docs/motion-guideline.md`](docs/motion-guideline.md)를 따라 달라고 하면 됩니다.
+
+![실제 claude CLI가 가이드라인을 따라 만든 NASA 공공저작물 모션 설명 영상 전후 비교](docs/motion-explainer-example.gif)
+<sub>NASA 공공저작물 영상(`https://www.youtube.com/watch?v=IwZVXmQdX1E`). 결과물은 각자 컴퓨터에서 만들어집니다.</sub>
+
+---
+
+## 검증 결과
+
+| 테스트 | 결과 | 비고 |
 | --- | --- | --- |
-| Install from GitHub → connect Claude → 11-min AI interview | **`182/182`** lines | YouTube captions blocked → auto Whisper fallback, about **`190 s`** |
-| 15-min English speech (text log) | **`188/188` lines**, `0` missing | ~**`80 s`** with Claude Sonnet |
-| NASA multi-language (`ko`/`ja`/`es`) | All **`26/26` (`100%`)** | `20.2 s` · `19.1 s` · `18.0 s` |
-| Cold start (`bench.mjs`) | **`151 ms`** | Apple M5 Pro |
-| Local Whisper (`mlx-whisper`*) | **`39.6 s`** STT | NASA `01:07`, captions missing only |
-| Live shadowing | **`100%` (`11/11` words)** | Temp recording deleted right after |
-| Docker (Linux CPU, app only) | *not measured* | No `docker` on authoring Mac; no MP4/PDF or CLI |
+| 깃허브 설치 → Claude 연결 → 11분 AI 인터뷰 | **`182/182`줄** | 유튜브 자막이 막혀도 Whisper로 자동 전환, 약 **`190초`** |
+| 15분 영어 연설 (텍스트 기록) | **`188/188`줄**, 누락 `0` | Claude Sonnet 약 **`80초`** |
+| NASA 다국어 (`ko`/`ja`/`es`) | 모두 **`26/26` (`100%`)** | `20.2초` · `19.1초` · `18.0초` |
+| 첫 실행 속도 (`bench.mjs`) | **`151 ms`** | Apple M5 Pro |
+| 로컬 Whisper (`mlx-whisper`*) | STT **`39.6초`** | NASA `01:07`, 자막 없을 때만 사용 |
+| 라이브 쉐도잉 | **`100%` (`11/11` 단어)** | 비교 직후 녹음 삭제 |
+| Docker (Linux CPU, 앱 전용) | *미측정* | 작성 Mac `docker` 미설치; MP4/PDF·CLI 미포함 |
 
-*<sub>Real `claude -p` log: [docs/claude-skill-demo.md](docs/claude-skill-demo.md). On macOS, pass `WHISPER_PYTHON=/usr/bin/python3` if `HOME` is overridden.</sub>*
-
----
-
-## FAQ
-
-**Q. Does it work without Claude or GPT?**
-A. It still pulls the English subtitles for you. Translation just needs a brain — connect your own Claude (Desktop/Code) or GPT (Codex).
-
-**Q. Do I have to pay for this?**
-A. `subdrop` is free (MIT) and asks for zero API keys. Use the Claude or ChatGPT (Codex) subscription you already have. *(If `claude` CLI says `"Invalid API key"`, run `unset ANTHROPIC_API_KEY`.)*
-
-**Q. Can I host it as a shared service?**
-A. Nope — personal, local study on your own computer only. No public services, no redistributing videos or subtitles.
-
-**Q. What about video copyrights?**
-A. You're responsible for rights to any link or file you feed in. Personal-study links stay preview-only; burn-in MP4 and MP3 exports are locked (`403`) server-side unless the footage is yours or licensed/CC/public domain.
-
-**Q. Why Node 22.13+?**
-A. Built-in `node:sqlite`, zero native build headaches.
+*<sub>실제 `claude -p` 로그: [docs/claude-skill-demo.md](docs/claude-skill-demo.md). macOS에서 `HOME` 변경 시 `WHISPER_PYTHON=/usr/bin/python3`.</sub>*
 
 ---
 
-## Personal Use & Legal
+## 자주 묻는 질문
 
-> **Personal use only:** `subdrop` is a personal, local study tool. Use it on your own computer for your own study. Not for running a public service, redistributing videos/subtitles, or bulk/commercial use. *(Code is MIT licensed; this note is about content rights, not a license change. No hosted or public demo service.)*
+**Q. Claude 없이도 되나요?**
+A. 영어 자막까지는 뽑아 드려요. 번역은 머리가 필요해서요. 본인 계정의 Claude나 GPT(Codex)를 연결하면 됩니다.
 
-- **Local privacy:** `127.0.0.1` only, per-install token (`~/.subdrop/token`, `0600`), zero accounts, zero telemetry, zero API keys stored. Remove everything with `rm -rf ~/.subdrop` and `npx -y github:woocheol33/subdrop setup --uninstall`.
-- **Traffic:** `subdrop` sends nothing to AI vendors. Only cues you ask your Claude/GPT to translate leave via that client. Study pages embed YouTube and load thumbnails from Google; `yt-dlp` contacts the link you paste.
-- **Not affiliated / AS IS:** Not affiliated with or endorsed by YouTube/Google, Anthropic, OpenAI, or NASA. Provided **AS IS**; not legal advice. Hero GIF & demo video use CC BY footage (`Palisade Research`, `4dbeEN12S-U`) with attribution; bundled offline sample is NASA public domain. See [docs/LEGAL.md](docs/LEGAL.md) and [SECURITY.md](SECURITY.md).
+**Q. 이거 돈 내야 하나요?**
+A. `subdrop`은 공짜(MIT)예요. API 키도 안 받고요. 원래 쓰시던 Claude나 ChatGPT(Codex) 구독 그대로 쓰시면 됩니다. *(`claude` CLI에서 `"Invalid API key"`가 뜨면 `unset ANTHROPIC_API_KEY` 한 번만 쳐 주세요.)*
+
+**Q. 친구들이랑 서버로 같이 써도 되나요?**
+A. 안 돼요. 내 컴퓨터에서 혼자 공부하는 개인용 도구예요. 공개 서비스 운영이나 영상·자막 재배포는 하지 말아 주세요.
+
+**Q. 영상 저작권은 괜찮은가요?**
+A. 붙여 넣는 링크와 파일 권리는 본인 책임이에요. 개인 공부용은 미리보기 전용이고, 자막 MP4·MP3 내보내기는 내 영상이나 허락/CC/공공저작물에서만 열립니다(`403` 서버 잠금).
+
+**Q. 왜 Node 22.13+ 인가요?**
+A. 별도 빌드 없이 내장 `node:sqlite`를 쓰려고요.
 
 ---
 
-## Maker
+## 개인용 · 법적 안내
 
-**UCHAL (woocheol33)** · MIT License · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+> **개인 학습 전용 안내:** `subdrop`은 내 컴퓨터에서 혼자 공부하기 위한 개인용 로컬 도구입니다. 공개 서비스 운영, 영상·자막 재배포, 대량·상업적 용도로는 사용하지 마세요. *(소스 코드는 MIT 라이선스이며, 이 문구는 라이선스 변경이 아니라 콘텐츠 권리 안내입니다. 호스팅·공개 데모 서비스는 없습니다.)*
+
+- **로컬 보호:** `127.0.0.1` 전용, 설치별 토큰(`~/.subdrop/token`, `0600`), 회원가입·텔레메트리·API 키 저장 없음. 완전 삭제: `rm -rf ~/.subdrop` 및 `npx -y github:woocheol33/subdrop setup --uninstall`.
+- **외부 접속:** `subdrop`은 AI 서버로 데이터를 보내지 않습니다. 내 Claude/GPT에 요청한 자막만 해당 클라이언트가 전송하며, 학습 화면을 열면 YouTube 플레이어와 썸네일이 Google 서버에서 로드됩니다. `yt-dlp`는 붙여 넣은 사이트에 접속합니다.
+- **비제휴 · 면책:** YouTube/Google, Anthropic, OpenAI, NASA와 제휴·후원 관계가 없으며 보증 없이 **있는 그대로(AS IS)** 제공됩니다(법률 자문 아님). 히어로 GIF·데모 영상은 CC BY(`Palisade Research`, `4dbeEN12S-U`)를 출처 표기와 함께 사용하며, 내장 오프라인 샘플은 NASA 공공저작물입니다. 자세한 내용은 [docs/LEGAL.md](docs/LEGAL.md), [SECURITY.ko.md](SECURITY.ko.md).
+
+---
+
+## 만든 사람
+
+**UCHAL (woocheol33)** · MIT License · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [CONTRIBUTING.ko.md](CONTRIBUTING.ko.md)
 
 [![Star History Chart](https://api.star-history.com/svg?repos=woocheol33/subdrop&type=Date)](https://star-history.com/#woocheol33/subdrop&Date)
