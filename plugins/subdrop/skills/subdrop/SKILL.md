@@ -13,7 +13,7 @@ description: Study any public video with your local subdrop MCP server — extra
 2. **Read cues:** call `get_transcript` (`format: "json"`) to inspect every cue `{ id, start, end, source, en, ko }`.
 3. **Translate into the user's language & save back:**
    - **Language rule:** translate into the language the user speaks or asks for (**any language**). If unclear, use the language of the user's message. Pass that exact BCP-47 tag as `targetLang`.
-   - **Split-sentence rule (important!):** when one English sentence spans 2 or more cues, split the translation across them naturally. **Never repeat the previous cue's translation in parentheses** (bad example: repeating `"(바통을 떨어뜨렸다고 느꼈습니다.)"` in the next cue). Each cue must carry **only** the meaning of that cue's words and read cleanly on its own.
+   - **Split-sentence rule (important!):** when one English sentence spans 2 or more cues, split the translation across them naturally. **Never repeat the previous cue's translation in parentheses** (bad example: repeating `"(앞 문장을 다시 반복하는 괄호 표현)"` in the next cue). Each cue must carry **only** the meaning of that cue's words and read cleanly on its own.
    - Preserve numbers (no commas in years like `2028`), proper nouns, and technical terms accurately.
    - Call `save_translation` with `{ projectId, targetLang, items: [{ id, text }, ...] }`.
    - For long videos (>120 cues), save in chunks using `allowPartial: true`, then verify `coveragePct === 100` (`missingIds: []`).

@@ -1,152 +1,169 @@
 # subdrop
 
-**Hard-to-follow English AI YouTube videos and interviews → subtitles in your language → watch and learn.**
+**Every English-only video. In your language. All of it.**
 
-> **Personal use only:** `subdrop` is a personal, local study tool. Use it on your own computer for your own study. Not for running a public service, redistributing videos/subtitles, or bulk/commercial use. *(Code is MIT licensed; this note is about content rights, not a license change. There is no hosted or public demo service.)*
+[![npm](https://img.shields.io/npm/v/subdrop?label=npm&color=cb3837)](https://www.npmjs.com/package/subdrop) [![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
 
-[한국어 (Main Guide)](README.ko.md) | [English](README.md) · [Usage](docs/usage.md) · [Legal](docs/LEGAL.md)
+*AI experts kept talking in English only, and I wanted to listen in Korean — so I built this. — UCHAL*
 
-[![CI](https://img.shields.io/github/actions/workflow/status/woocheol33/subdrop/ci.yml?branch=main&label=CI)](https://github.com/woocheol33/subdrop/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
-[![Node 22.13+](https://img.shields.io/badge/Node-22.13%2B-339933.svg)](.nvmrc)
+Drop one link, and your own Claude (or GPT) translates every single line into your language.
+Click any line below the video to jump straight there. Personal, local study tool.
 
-`subdrop` was built first for **Korean speakers** struggling with English AI talks and interviews (see [README.ko.md](README.ko.md)), and it works in **any language** — Japanese, Spanish, Chinese, French, German, Vietnamese, Arabic, Hebrew (right-to-left supported), and more.
+[한국어 (메인 페이지)](README.ko.md) · [Usage](docs/usage.md) · [Changelog](CHANGELOG.md) · [Legal](docs/LEGAL.md)
 
-**Paste a link → get subtitles → your Claude translates into your language → watch with bilingual subtitles.**
+![Real subdrop study player on a CC BY AI researcher interview with bilingual subtitles](docs/readme-hero.gif)
+<sub>Video: Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away — Palisade Research, CC BY (YouTube). Not affiliated.</sub>
 
-`subdrop` has **no AI inside** and stores **no API keys** (like `kordoc`). It grabs subtitles on your computer and plays them cleanly below the YouTube video. Your own Claude does the translation.
+- 🎤 **15-minute graduation speech: 188 out of 188 lines translated. Missing: 0.** *(~`80 s` · NASA `26/26` in `ko`, `ja`, `es` in `18–20 s` each)*
+- 🧠 **0 AI inside the app. Your own Claude (or GPT) does the thinking.**
+- 🏠 **All on your computer. API keys stored: 0.**
+
+If this saved your brain a few rewind loops, toss a ⭐!
 
 ---
 
-## Start in 3 steps (any language)
+## Contents
 
-**Install → connect your Claude → say: "translate this video into `<your language>`."**
+- [Quick Start](#quick-start)
+- [Install & Connect](#install--connect)
+- [Any Language](#any-language)
+- [Features](#features)
+- [Verified Results](#verified-results)
+- [FAQ](#faq)
+- [Personal Use & Legal](#personal-use--legal)
+- [Maker](#maker)
 
-Prerequisites: Node.js `>=22.13`, `ffmpeg`, and `yt-dlp` (installed separately on your computer).
+---
+
+## Quick Start
+
+1. **Install `subdrop` and connect your Claude or GPT (Codex)** below.
+2. Send one line *(always quote URLs containing `?` in zsh)*:
+
+```text
+translate this video into Japanese: 'https://www.youtube.com/watch?v=4dbeEN12S-U'
+```
+
+3. Open `npx subdrop open` (`npm start` from source) and study with bilingual subtitles right below the video.
+
+> Files only without a browser: `npx subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
+
+<details>
+<summary>Screenshots (study, setup, mobile)</summary>
+
+![subdrop study screen](docs/screenshots/en/study_1440.png)
+
+![subdrop local setup screen](docs/screenshots/en/settings_1440.png)
+
+![subdrop mobile study screen](docs/screenshots/en/study_390.png)
+
+</details>
+
+---
+
+## Install & Connect
+
+Needs **Node.js `22.13+`**, **`ffmpeg`**, **`yt-dlp`**, and your own **Claude or GPT (Codex)**.
 
 ```bash
-# 1. Run from source today (or `npx subdrop open` after npm publish)
+# macOS
+brew install ffmpeg yt-dlp
+
+# Run from source today (after npm publish: `npx subdrop open`)
 git clone https://github.com/woocheol33/subdrop.git
 cd subdrop
 npm ci && npm run build && npm start
 
-# 2. Connect your own Claude (one command; supports --dry-run / --uninstall / --client / --scope project)
-npx -y subdrop@latest setup
-# Before npm publish, point MCP at GitHub or your local checkout:
-# npx -y github:woocheol33/subdrop mcp
+# Check setup
+npx subdrop doctor
 ```
 
-Optional Claude Code plugin (both commands are needed):
+### Connect Claude or GPT (Codex)
 
-```bash
-claude plugin marketplace add woocheol33/subdrop
-claude plugin install subdrop@subdrop
-```
+Supports `--dry-run` preview and `--uninstall` removal.
 
-Now tell your Claude:
-
-```text
-Translate this video into Japanese: 'https://www.youtube.com/watch?v=IwZVXmQdX1E'
-```
-
-*(Works for any language — Spanish, Chinese, French, German, Vietnamese, Arabic, Hebrew, Korean, etc. Always quote URLs containing `?` in zsh.)*
-
-Then open the local player (`npx subdrop open`) to watch with bilingual subtitles right below the video.
-
-## CLI & MCP
-
-Extract subtitles straight to files without opening the browser (after npm release, or `node bin/subdrop.mjs`):
-
-```bash
-npx subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out
-```
-
-| MCP Tool | What it does |
+| Client | Command |
 | --- | --- |
-| `get_video` *(alias: `subtitle_video`)* | Fetches a link or local video and extracts timed subtitles |
-| `get_transcript` | Reads subtitles (`json`, `srt`, `vtt`, `ass`, `txt`) |
-| `save_translation` | Saves translations in **any language** (BCP-47) and checks line alignment |
-| `save_summary` | Saves optional summaries & chapters in any language |
-| `save_note` | Saves highlights, memos, or phrases locally |
-| `list_library` | Lists saved videos and translation progress |
-| `search_library` | Searches transcripts and saved notes |
-| `get_study_notes` | Reads your highlights and memos |
-| `get_due_reviews` | Lists saved phrases due for review |
-| `quiz_video` | Builds flashcards from your saved phrases |
+| **Claude Desktop** | `npx -y subdrop@latest setup` |
+| **Claude Code** | `npx -y subdrop@latest setup --client claude-code` |
+| **Codex (GPT)** | `npx -y subdrop@latest setup --client codex` |
+| **Cursor** | `npx -y subdrop@latest setup --client cursor` |
 
-See a real `claude -p --model sonnet` translation round-trip in [docs/claude-skill-demo.md](docs/claude-skill-demo.md).
+- Claude Code plugin: `claude plugin marketplace add woocheol33/subdrop` → `claude plugin install subdrop@subdrop`
+- MCP Registry: `io.github.woocheol33/subdrop` *(before npm publish: `npx -y github:woocheol33/subdrop mcp`)*
 
-## Screenshots
+---
 
-**Study view** — subtitles sit cleanly below the YouTube video with both your language and the original English side by side. If a video isn't translated yet, pick any target language and copy the one-line prompt for your Claude.
+## Any Language
 
-![subdrop study screen](docs/screenshots/en/study_1440.png)
+UI menus are Korean/English (auto from browser, fallback English). **Translated subtitles work in any language** — Japanese, Spanish, Chinese, French, German, Vietnamese, Arabic, Hebrew (RTL), Korean, and more.
 
-**Local setup** — connect Claude and check local tools (no API keys).
+Install → connect Claude/GPT → say: **`translate this video into <language>`**.
 
-![subdrop local setup screen](docs/screenshots/en/settings_1440.png)
+---
 
-<details>
-<summary>More views: mobile (390 px), shadowing, review cards, and playlists</summary>
+## Features
 
-![subdrop study view on mobile](docs/screenshots/en/study_390.png)
+- **Bilingual subtitles in your language:** sits below the YouTube video (no player overlay); click any line to jump.
+- **Line-count check:** `save_translation` checks every line number and count before saving.
+- **Optional extras:** timestamp-linked summaries, highlights/memos, review cards + Anki CSV, local shadowing (recording deleted right after), `SRT`/`VTT`/`ASS`/MD/PDF, playlists, Chrome/Edge extension ([`packages/extension`](packages/extension/README.md)), burn-in MP4/MP3 (own or licensed/CC only).
 
-![subdrop local shadowing practice](docs/screenshots/r6/study_review_shadow_ko.png)
+### Extra: motion explainer (optional)
 
-![subdrop review flashcard](docs/screenshots/r6/review_card_ko.png)
-
-![subdrop playlist queue](docs/screenshots/r6/playlist_tab_en.png)
-
-</details>
-
-## Extras (built in, optional)
-
-- **Summaries & Q&A** — save timestamp-linked summaries and ask questions through your Claude.
-- **Notes & phrase review** — highlight lines, write memos, review saved phrases, export Anki CSV.
-- **Shadowing practice** — loop a line, record locally (deleted right after scoring), compare with Whisper.
-- **Exports** — `SRT`, `VTT`, `ASS`, Markdown, PDF, caption burn-in MP4, and MP3 (MP4/MP3 enabled only for your own or licensed/CC videos).
-- **Playlists & browser button** — queue videos from a playlist, or load the open-source Chrome/Edge extension in [`packages/extension`](packages/extension/README.md).
-- **English / Korean UI chrome** — auto-detected from your browser (fallback English).
-
-## Extra: motion explainer (optional)
-
-`subdrop` does not include a motion-graphics engine. If you ever want to turn your own or licensed/public-domain footage into a short explainer clip, your own Claude can follow [`docs/motion-guideline.md`](docs/motion-guideline.md) (or [`plugins/subdrop/skills/motion-explainer/SKILL.md`](plugins/subdrop/skills/motion-explainer/SKILL.md)).
+No built-in motion engine. For own or CC/public-domain footage, ask your Claude to follow [`docs/motion-guideline.md`](docs/motion-guideline.md).
 
 ![Before and after motion explainer authored by real claude CLI on NASA public-domain footage](docs/motion-explainer-example.gif)
-<sub>NASA public-domain footage (`https://www.youtube.com/watch?v=IwZVXmQdX1E`). Results depend on your own Claude and run locally on your machine.</sub>
+<sub>NASA public-domain footage (`https://www.youtube.com/watch?v=IwZVXmQdX1E`). Generated locally on your computer.</sub>
 
-## Measured Local Checks
+---
 
-| Check | Input | Result |
+## Verified Results
+
+| Test | Result | Notes |
 | --- | --- | --- |
-| Cold start (`node scripts/bench.mjs`) | Empty local DB + UI boot | **`151 ms`** |
-| Local Whisper (`mlx-whisper`*, Apple M5 Pro) | NASA upload (`01:07`) | **`39.6 s`** STT |
-| Translation alignment check (`save_translation`) | NASA (`26` cues, real `claude -p`) | **`26 / 26` (`100%`)** in `ko`, `ja`, and `es` |
-| Live shadowing (`MediaRecorder` + `mlx-whisper`*) | NASA cue 0 audio (`0.0–3.7 s`) | **`100%` (`11 / 11` words)** |
-| Linux CPU (Docker — **app only**) | `1:00:06` | *not measured* (`docker` not installed on authoring Mac) |
+| 15-min English speech (text log) | **`188/188` lines**, `0` missing | ~**`80 s`** with Claude Sonnet |
+| NASA multi-language (`ko`/`ja`/`es`) | All **`26/26` (`100%`)** | `20.2 s` · `19.1 s` · `18.0 s` |
+| Codex (GPT) MCP check | *account catalog blocked* | TOML accepted; `codex-cli 0.142.5` returned `model_not_in_accessible_catalog` |
+| Cold start (`bench.mjs`) | **`151 ms`** | Apple M5 Pro |
+| Local Whisper (`mlx-whisper`*) | **`39.6 s`** STT | NASA `01:07`, captions missing only |
+| Live shadowing | **`100%` (`11/11` words)** | Temp recording deleted right after |
+| Docker (Linux CPU, app only) | *not measured* | No `docker` on authoring Mac; no MP4/PDF or CLI |
 
-*<sub>**Docker is app only — no MP4/PDF export and no `claude` CLI inside.** On macOS, `WHISPER_PYTHON=/usr/bin/python3` helps if `HOME` is overridden.</sub>*
+*<sub>Real `claude -p` log: [docs/claude-skill-demo.md](docs/claude-skill-demo.md). On macOS, pass `WHISPER_PYTHON=/usr/bin/python3` if `HOME` is overridden.</sub>*
 
-## Security, privacy & rights
-
-- **Local-only:** binds to `127.0.0.1`, requires a per-install token (`~/.subdrop/token`, `0600`), zero accounts, zero telemetry, zero API keys stored.
-- **What leaves your computer:** `subdrop` sends nothing to AI vendors. Your Claude client sends only what you ask it to translate. Opening a study page embeds the YouTube player and loads thumbnails from Google servers; `yt-dlp` contacts the link you paste.
-- **Rights gate:** personal-study links stay preview-only; MP4 burn-in and MP3 export are locked (`403`) server-side unless the video is yours or licensed/CC/public domain.
-- **Delete everything:** stop `subdrop`, run `rm -rf ~/.subdrop`, and run `npx -y subdrop@latest setup --uninstall` to remove MCP entries.
-- **Disclaimer:** Not affiliated with or endorsed by Anthropic, YouTube/Google, or NASA. Provided **AS IS**; not legal advice. You are responsible for rights to any link or file you use. See [docs/LEGAL.md](docs/LEGAL.md) and [SECURITY.md](SECURITY.md).
+---
 
 ## FAQ
 
-**Why Node 22.13+?** Built-in `node:sqlite`, no native compilation.
+**Q. Does it work without Claude or GPT?**
+A. It still pulls the English subtitles for you. Translation just needs a brain — connect your own Claude (Desktop/Code) or GPT (Codex).
 
-**`claude` CLI says "Invalid API key"?** Run `unset ANTHROPIC_API_KEY` so `claude` uses your Claude login.
+**Q. Do I have to pay for this?**
+A. `subdrop` is free (MIT) and asks for zero API keys. Use the Claude or ChatGPT (Codex) subscription you already have. *(If `claude` CLI says `"Invalid API key"`, run `unset ANTHROPIC_API_KEY`.)*
 
-**Note on npm README images:** Images under `docs/` are excluded from the npm tarball to keep installs small; view them on GitHub.
+**Q. Can I host it as a shared service?**
+A. Nope — personal, local study on your own computer only. No public services, no redistributing videos or subtitles.
 
-## Star History
+**Q. What about video copyrights?**
+A. You're responsible for rights to any link or file you feed in. Personal-study links stay preview-only; burn-in MP4 and MP3 exports are locked (`403`) server-side unless the footage is yours or licensed/CC/public domain.
 
-[![Star History Chart](https://api.star-history.com/svg?repos=woocheol33/subdrop&type=Date)](https://star-history.com/#woocheol33/subdrop&Date)
+**Q. Why Node 22.13+?**
+A. Built-in `node:sqlite`, zero native build headaches. *(Images under `docs/` stay out of the npm tarball — view them on GitHub.)*
+
+---
+
+## Personal Use & Legal
+
+> **Personal use only:** `subdrop` is a personal, local study tool. Use it on your own computer for your own study. Not for running a public service, redistributing videos/subtitles, or bulk/commercial use. *(Code is MIT licensed; this note is about content rights, not a license change. No hosted or public demo service.)*
+
+- **Local privacy:** `127.0.0.1` only, per-install token (`~/.subdrop/token`, `0600`), zero accounts, zero telemetry, zero API keys stored. Remove everything with `rm -rf ~/.subdrop` and `npx -y subdrop@latest setup --uninstall`.
+- **Traffic:** `subdrop` sends nothing to AI vendors. Only cues you ask your Claude/GPT to translate leave via that client. Study pages embed YouTube and load thumbnails from Google; `yt-dlp` contacts the link you paste.
+- **Not affiliated / AS IS:** Not affiliated with or endorsed by YouTube/Google, Anthropic, OpenAI, or NASA. Provided **AS IS**; not legal advice. Hero GIF & demo video use CC BY footage (`Palisade Research`, `4dbeEN12S-U`) with attribution; bundled offline sample is NASA public domain. See [docs/LEGAL.md](docs/LEGAL.md) and [SECURITY.md](SECURITY.md).
+
+---
 
 ## Maker
 
-Built by **UCHAL (woocheol33)** · MIT License · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+**UCHAL (woocheol33)** · MIT License · [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) · [CONTRIBUTING.md](CONTRIBUTING.md)
+
+[![Star History Chart](https://api.star-history.com/svg?repos=woocheol33/subdrop&type=Date)](https://star-history.com/#woocheol33/subdrop&Date)
