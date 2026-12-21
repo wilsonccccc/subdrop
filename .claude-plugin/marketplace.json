@@ -8,7 +8,7 @@
     {
       "name": "subdrop",
       "source": "./plugins/subdrop",
-      "description": "Create bilingual study transcripts, cited summaries, Anki notes, and motion-graphics scene plans from any public video link.",
+      "description": "Turn English-only videos into Korean (or any language) bilingual subtitles with your own Claude. Local, personal study player.",
       "version": "0.2.0"
     }
   ]
