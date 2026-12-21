@@ -174,26 +174,70 @@ test('Motion-graphics plan & renderer: >=5 scenes, >=4 types, all 8 templates re
   assert.equal(MOTION_TEMPLATES.length, 8);
 });
 
-test('R2 MG content auditor, ffconcat 1500 cues, duplicate attribution, EN closing chapter', () => {
+test('R2 + R3 MG content auditor, strict numeric evidence, Korean NASA plan, ffconcat 1500 cues, EN closing chapter', () => {
   const cues = [
     { start: 0, end: 5, en: 'We grew from 10 to 40 users quickly.', ko: '우리는 빠르게 10명에서 40명으로 성장했습니다.' },
     { start: 5, end: 10, en: 'Shipping features requires tight feedback loops.', ko: '기능을 출시하려면 빠른 피드백 루프가 필요해요.' },
   ];
   const audited = auditAndFixMotionScenes([
-    { type: 'bar_compare', start: 0, end: 5, title: 'Fake', bars: [{ label: 'A', value: 92 }, { label: 'B', value: 78 }] },
+    { type: 'bar_compare', start: 0, end: 5, title: 'Fake numeric bars', bars: [{ label: 'A', value: 92 }, { label: 'B', value: 78 }] },
+    { type: 'bar_compare', start: 0, end: 5, title: 'Non-numeric bars', bars: [{ label: 'Priority', value: 'High' }, { label: 'Active', value: 'Now' }] },
+    { type: 'bar_compare', start: 0, end: 5, title: 'Grounded bars', bars: [{ label: 'Start', value: 10 }, { label: 'Now', value: 40 }] },
+    { type: 'line_compare', start: 0, end: 5, title: 'Fake line', series: [{ label: 'Trend', points: [1, 99, 250] }] },
+    { type: 'number', start: 1, end: 6, value: 999, suffix: '명', label: 'Ungrounded number' },
     { type: 'number', start: 1, end: 6, value: 1000, suffix: '천 건', label: 'Bad unit' },
     { type: 'number', start: 2, end: 7, value: 40, prefix: '약', suffix: '명', label: 'Good spaced' },
     { type: 'quote', start: 5, end: 10, text: '기능을 출시하려면 빠른 피드백 루프가 필요해요.' },
     { type: 'timeline', start: 3, end: 8, title: 'Steps', events: [{ date: 'STEP 1', label: 'One' }, { date: 'STEP 2', label: 'Two' }] },
   ], cues, { duration: 60, lang: 'ko' });
 
-  // Fake bar_compare -> steps; garbled 1000천 건 -> rejected; verbatim quote -> rejected; STEP timeline -> steps; "약" -> "약 "
-  assert.ok(audited.rejected.some((r) => r.reason.includes('garbled_multiplier')));
+  // R3: non-numeric & ungrounded bar_compare/line_compare/number MUST be rejected!
+  assert.ok(audited.rejected.filter((r) => r.reason === 'non_numeric_or_ungrounded_bar_values').length >= 2);
+  assert.ok(audited.rejected.some((r) => r.reason === 'ungrounded_line_values'));
+  assert.ok(audited.rejected.some((r) => r.reason === 'ungrounded_number:999'));
+  assert.ok(audited.rejected.some((r) => r.reason === 'ungrounded_number:1000' || r.reason.includes('garbled_multiplier')));
   assert.ok(audited.rejected.some((r) => r.reason.includes('repeats_subtitle')));
+
+  // Grounded bar_compare and number survive WITH exact numericEvidence pointing to cue 0
+  const groundedBar = audited.scenes.find((s) => s.type === 'bar_compare');
+  assert.ok(groundedBar, 'grounded bar_compare should survive');
+  assert.deepEqual(groundedBar.numericEvidence.map((e) => e.value), [10, 40]);
+  assert.ok(groundedBar.numericEvidence.every((e) => e.cueId === 0));
+
   const numScene = audited.scenes.find((s) => s.type === 'number');
   assert.equal(numScene?.prefix, '약 ');
-  assert.ok(audited.scenes.every((s) => s.type !== 'bar_compare' && s.type !== 'timeline'));
+  assert.equal(numScene?.numericEvidence?.[0]?.value, 40);
+  assert.equal(numScene?.numericEvidence?.[0]?.cueId, 0);
+
+  // Separate garbled multiplier check when value literally appears in transcript
+  const garbledAudit = auditAndFixMotionScenes(
+    [{ type: 'number', start: 0, end: 5, value: 1000, suffix: '천 건', label: 'Bad unit' }],
+    [{ start: 0, end: 5, en: 'We processed 1000 items.', ko: '1000건을 처리했습니다.' }],
+    { duration: 30, lang: 'ko' },
+  );
+  assert.ok(garbledAudit.rejected.some((r) => r.reason.includes('garbled_multiplier')));
+
+  assert.ok(audited.scenes.every((s) => s.type !== 'timeline' && s.type !== 'line_compare'));
   assert.ok(audited.scenes.every((s) => Array.isArray(s.evidenceCueIds) && s.evidenceCueIds.length >= 1));
+
+  // Verify NASA Korean plan: 6 Korean scenes, 5 distinct types, literal Phase 1 cue evidence, ZERO fake bars
+  const nasaMeta = JSON.parse(fs.readFileSync(path.resolve('fixtures/seed_orbital/meta.json'), 'utf8'));
+  const nasaSubs = JSON.parse(fs.readFileSync(path.resolve('fixtures/seed_orbital/자막.json'), 'utf8'));
+  const nasaKo = buildDeterministicMotionPlan({ meta: nasaMeta, cues: nasaSubs.cues, lang: 'ko' });
+  assert.equal(nasaKo.length, 6);
+  assert.ok(new Set(nasaKo.map((s) => s.type)).size >= 4);
+  assert.ok(nasaKo.every((s) => s.type !== 'bar_compare' && s.type !== 'line_compare'));
+  const phaseScene = nasaKo.find((s) => s.type === 'number');
+  assert.equal(phaseScene?.value, 1);
+  assert.equal(phaseScene?.numericEvidence?.[0]?.value, 1);
+  assert.ok(Number.isInteger(phaseScene?.numericEvidence?.[0]?.cueId));
+  assert.ok(/[\uac00-\ud7af]/.test(nasaKo[0].title));
+
+  // Confirm Pretendard sentence-case kicker (no "MISSION FOCUS", no counter, no progress bar)
+  const koHtml = renderMotionStageHtml(nasaKo, nasaKo[0].start + 1.2, { aspect: '16:9', lang: 'ko' });
+  assert.ok(!koHtml.includes('sdm-prog'));
+  assert.ok(!/\b\d{2}\s*\/\s*\d{2}\b/.test(koHtml));
+  assert.ok(koHtml.includes('챕터'));
 
   // 1,500-cue ffconcat manifest scales as a single input
   const manyEntries = Array.from({ length: 1500 }, (_, i) => ({ file: `cap_${i}.png`, start: i * 0.4, end: i * 0.4 + 0.35 }));

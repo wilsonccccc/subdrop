@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { BRAND } from './config.mjs';
 import { createDb } from './db.mjs';
-import { getStudyNotes, getTranscript, processVideo, searchLibrary, summarizeVideo } from './sdk.mjs';
+import { askVideoQuestion, getStudyNotes, getTranscript, processVideo, searchLibrary, summarizeVideo } from './sdk.mjs';
 import { bootstrapDemoData } from './seed.mjs';
 
 export function createSubdropMcpServer(customDb) {
@@ -66,6 +66,19 @@ export function createSubdropMcpServer(customDb) {
         },
       },
       {
+        name: 'ask_video',
+        description: 'Ask a question strictly grounded in the video transcript and return timestamped citations.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            projectId: { type: 'string' },
+            question: { type: 'string' },
+            uiLang: { type: 'string', enum: ['ko', 'en'] },
+          },
+          required: ['projectId', 'question'],
+        },
+      },
+      {
         name: 'search_library',
         description: 'Search studied videos across transcripts, memos, and saved expressions.',
         inputSchema: {
@@ -98,6 +111,13 @@ export function createSubdropMcpServer(customDb) {
         data = await summarizeVideo({ projectId: String(args.projectId || ''), uiLang: args.uiLang, db });
       } else if (name === 'get_study_notes') {
         data = getStudyNotes({ projectId: args.projectId ? String(args.projectId) : undefined, db });
+      } else if (name === 'ask_video') {
+        data = await askVideoQuestion({
+          projectId: String(args.projectId || ''),
+          question: String(args.question || ''),
+          uiLang: args.uiLang,
+          db,
+        });
       } else if (name === 'search_library') {
         data = searchLibrary({ query: String(args.query || ''), db });
       } else {

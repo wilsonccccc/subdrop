@@ -17,7 +17,7 @@
 <sub>Real output captured from subdrop running locally on NASA public-domain footage (compact top-center card band, no watermark, attribution included automatically).</sub>
 
 - **Fast long-video pipeline** — 60-min video processed end-to-end in **149 s** in R2 (`149–208 s` across R1/Phase-3/R2 runs; first readable cues in **24 s**, **99.7%** cue coverage, **20** real chapters) using YouTube captions + `claude` CLI; 23-min Korean→English run in **65 s**.
-- **Motion-graphics mix** — 8 code-rendered templates (`number`, `bar_compare`, `line_compare`, `steps`, `keyword`, `quote`, `chapter`, `timeline`), compact top-center editorial band on `16:9` (keeps main video unobstructed), stacked native `9:16`, evidence-backed LLM planning, single-input `ffconcat` caption export tested to **1,500 cues** and **60-min** videos.
+- **Motion-graphics mix** — 8 code-rendered templates (`number`, `bar_compare`, `line_compare`, `steps`, `keyword`, `quote`, `chapter`, `timeline`), compact editorial top-center band on `16:9` (`≤1240×432 px`, no slide counters or progress bars), strict literal numeric evidence (`numericEvidence`), stacked native `9:16`, single-input `ffconcat` caption export tested to **1,500 cues** and **60-min** videos.
 - **Security by design** — binds `127.0.0.1` by default, Host allowlist (`421`), per-install token (`~/.subdrop/token`), env-only binary paths, changing a provider base URL clears any saved key, and zero external font CDNs.
 
 If subdrop saves you time, a star helps others find it.
@@ -26,11 +26,13 @@ If subdrop saves you time, a star helps others find it.
 
 - [Install](#install)
 - [Quick Start](#quick-start)
+- [Use with Claude](#use-with-claude)
 - [Features](#features)
 - [Measured Results](#measured-results)
 - [Bring Your Own AI](#bring-your-own-ai)
 - [Embed in Your App](#embed-in-your-app)
-- [Security & Rights](#security--rights)
+- [Privacy](#privacy)
+- [Disclaimer & Rights](#disclaimer--rights)
 - [FAQ](#faq)
 - [Maker](#maker)
 
@@ -59,6 +61,36 @@ Headless CLI:
 ```bash
 npx subdrop https://www.youtube.com/watch?v=IwZVXmQdX1E -o ./out --to ko
 ```
+
+## Use with Claude
+
+`subdrop` runs locally on your machine using your own **`claude` CLI** login as the default provider (no API key needed; API keys are optional). Connect it to Claude Desktop or Claude Code in one command:
+
+```bash
+# Preview config changes without writing anything
+npx subdrop setup --dry-run
+
+# Register subdrop's stdio MCP server (idempotent, creates backup)
+npx subdrop setup
+
+# Remove registered MCP entries anytime
+npx subdrop setup --uninstall
+
+# Optional: install the Claude Code plugin
+claude plugin marketplace add woocheol33/subdrop
+```
+
+![subdrop MCP running end-to-end inside Claude Code](docs/mcp-demo.gif)
+<sub>Captured from a real Claude Code session calling `subtitle_video`, `get_transcript`, `summarize_video`, and `ask_video` against NASA public-domain footage.</sub>
+
+| MCP Tool | Purpose |
+| --- | --- |
+| `subtitle_video` | Transcribe and translate a public link or local media file into study cues, chapters, and motion scenes |
+| `get_transcript` | Fetch bilingual cues (`json`), `srt`, `vtt`, or `txt` for a project |
+| `summarize_video` | Return grounded 3-line summary, key points, chapters, quotes, and action items |
+| `ask_video` | Ask a question strictly grounded in the transcript with `[mm:ss]` citations |
+| `get_study_notes` | Read personal highlights, memos, and saved expressions |
+| `search_library` | Search studied videos across transcripts, memos, and saved expressions |
 
 ## Features
 
@@ -100,12 +132,23 @@ Aggregate local benchmark metrics measured with `claude` CLI (`sonnet`, Apple Si
 - `@subdrop/react` — `<StudyReader />` React component.
 - See `examples/` for minimal plain HTML, Next.js, Python client, and MCP setups.
 
-## Security & Rights
+## Privacy
 
-- Loops strictly on `127.0.0.1` by default; invalid `Host` headers return `421`; non-GET writes enforce same-origin and JSON/multipart; `/api/*` requires `~/.subdrop/token`.
-- Changing any provider's `baseUrl` deletes its stored key immediately, and env keys are never paired with a non-default stored `baseUrl`.
-- Data lives in `~/.subdrop/` (`0700`). Resetting demo samples is CLI-only (`subdrop reset-demo --yes`) and never touches user projects.
-- MP4 export, subtitle burn-in, and audio download are disabled server-side (`403`) for `personal_study` sources. Every export carries automatic source attribution and zero `subdrop` watermark. See [docs/LEGAL.md](docs/LEGAL.md).
+`subdrop` is local-first with **no hosted backend, no accounts, no telemetry, and no analytics**:
+
+- **What is stored:** SQLite library database, project transcripts/notes/motion JSON, random session token (`0600`), and optional BYO AI config (`ai-config.json`, mode `0600`).
+- **Where:** `~/.subdrop/` (directory mode `0700`; override with `SUBDROP_DATA_DIR`).
+- **What leaves your machine:** Only the transcript excerpts/prompts sent to the AI provider you select (nothing when using local `ollama`) and the links you explicitly paste. Changing a provider's `baseUrl` immediately clears its stored API key, and env keys are never paired with a non-default stored `baseUrl`.
+- **How to delete everything:** Stop `subdrop` and run `rm -rf ~/.subdrop` (or reset just the NASA sample with `subdrop reset-demo --yes`).
+
+## Disclaimer & Rights
+
+> **Disclaimer:** Not affiliated with or endorsed by Anthropic, YouTube/Google, NASA, or any third-party platform or AI provider; names are used only to describe compatibility. Provided **AS IS**, without warranty of any kind; **not legal advice**.
+
+- **User responsibility:** You are responsible for having the right to process any link or file you pass to `subdrop` and for complying with the terms of the platforms and AI providers you connect to.
+- **External tools:** `yt-dlp` and `ffmpeg` are external open-source tools you install and run separately (not bundled in the npm package). Downloading media may be restricted by a platform's terms.
+- **Rights gate (default: `personal_study`):** MP4 export, subtitle burn-in, and audio extraction are locked server-side (`403`) for `personal_study` sources. Only `own` / `licensed` sources enable export, always with automatic source attribution and zero `subdrop` watermark.
+- **No third-party media shipped:** Demos and documentation use **only** NASA public-domain footage (`https://www.youtube.com/watch?v=IwZVXmQdX1E`). No YouTube logos are used, and captions/cards are never overlaid on the YouTube player. See [docs/LEGAL.md](docs/LEGAL.md) and [SECURITY.md](SECURITY.md).
 
 ## FAQ
 

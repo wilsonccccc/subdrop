@@ -71,14 +71,14 @@ function iconSvg(name) {
 
 const TEMPLATE_LABELS = {
   en: {
-    number: 'KEY FIGURE',
-    bar_compare: 'COMPARISON',
-    line_compare: 'TREND',
-    steps: 'PROCESS',
-    keyword: 'CONCEPT',
-    quote: 'INSIGHT',
-    chapter: 'CHAPTER',
-    timeline: 'TIMELINE',
+    number: 'Key figure',
+    bar_compare: 'Comparison',
+    line_compare: 'Trend',
+    steps: 'Process',
+    keyword: 'Concept',
+    quote: 'Insight',
+    chapter: 'Chapter',
+    timeline: 'Timeline',
   },
   ko: {
     number: '핵심 수치',
@@ -135,6 +135,12 @@ export function validateMotionDoc(rawInput, { duration = 3600, maxScenes = 24 } 
     const evidenceCueIds = Array.isArray(s.evidenceCueIds)
       ? [...new Set(s.evidenceCueIds.map((id) => Number(id)).filter((n) => Number.isInteger(n) && n >= 0))].slice(0, 12)
       : undefined;
+    const numericEvidence = Array.isArray(s.numericEvidence)
+      ? s.numericEvidence
+          .slice(0, 12)
+          .filter((e) => e && Number.isFinite(Number(e.value)) && Number.isInteger(Number(e.cueId)) && Number(e.cueId) >= 0)
+          .map((e) => ({ value: Number(e.value), cueId: Number(e.cueId), quote: safeStr(e.quote || '', 80) }))
+      : undefined;
 
     const base = {
       id: safeStr(s.id || `mg_${i + 1}`, 32).replace(/[^a-zA-Z0-9_-]/g, '_') || `mg_${i + 1}`,
@@ -147,6 +153,7 @@ export function validateMotionDoc(rawInput, { duration = 3600, maxScenes = 24 } 
       subtitle: safeStr(s.subtitle || '', 160),
       sourceNote: safeStr(s.sourceNote || '', 80),
       ...(evidenceCueIds !== undefined ? { evidenceCueIds } : {}),
+      ...(numericEvidence !== undefined ? { numericEvidence } : {}),
     };
 
     if (type === 'number') {
@@ -527,15 +534,16 @@ export function getMotionStageCss() {
   .sdm-stage *{box-sizing:border-box;word-break:keep-all}
   .sdm-scrim{position:absolute;left:0;right:0;top:0;height:46%;background:linear-gradient(180deg,rgba(8,8,12,0.52) 0%,rgba(8,8,12,0.22) 64%,rgba(8,8,12,0) 100%);pointer-events:none;z-index:1}
   .sdm-stage.is-vertical .sdm-scrim{height:48%;background:linear-gradient(180deg,rgba(8,8,12,0.58) 0%,rgba(8,8,12,0.2) 72%,rgba(8,8,12,0) 100%)}
-  /* 16:9: compact editorial top-center band (<=38% height), keeping main footage unobstructed */
-  .sdm-card{position:absolute;left:50%;top:3.6%;width:min(78%,1480px);max-height:38%;transform:translateX(-50%);background:linear-gradient(155deg,rgba(18,17,24,0.88),rgba(12,11,16,0.84));border:1px solid rgba(255,255,255,0.18);border-radius:1.4cqw;padding:1.45cqw 2.4cqw 1.35cqw;box-shadow:0 18px 44px rgba(0,0,0,0.42),inset 0 1px 0 rgba(255,255,255,0.08);display:flex;flex-direction:column;overflow:hidden;z-index:2;backdrop-filter:blur(10px)}
-  .sdm-stage.is-vertical .sdm-card{left:5.5%;right:5.5%;width:auto;top:5%;height:40%;max-height:40%;transform:none;border-radius:4cqw;padding:4.6cqw 5.2cqw;box-shadow:0 24px 56px rgba(0,0,0,0.48)}
-  .sdm-card.is-inline{position:relative;left:auto;right:auto;top:auto;width:100%;max-height:none;transform:none !important;border-radius:12px;padding:14px 18px;box-shadow:none;backdrop-filter:none;color:#FAF9F6;font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;box-sizing:border-box}
-  .sdm-ambient{position:absolute;top:-40%;bottom:-40%;width:28%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.055),transparent);transform:skewX(-18deg);pointer-events:none}
-  .sdm-eyebrow{display:flex;align-items:center;gap:0.55em;font-family:JBM,ui-monospace,monospace;font-size:1.08cqw;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:0.65cqw;position:relative;z-index:2}
-  .sdm-stage.is-vertical .sdm-eyebrow{font-size:2.6cqw;margin-bottom:2cqw}
-  .sdm-card.is-inline .sdm-eyebrow{font-size:11px;margin-bottom:8px}
-  .sdm-live-dot{width:0.58em;height:0.58em;border-radius:50%;display:inline-block}
+  /* R3 16:9: strict editorial top-center band (width <= 1240px, height <= 432px / 40% at 1920x1080) */
+  .sdm-card{position:absolute;left:50%;top:3.4%;width:min(72%,1240px);max-width:1240px;max-height:40%;transform:translateX(-50%);background:linear-gradient(155deg,rgba(22,21,26,0.90),rgba(18,17,22,0.86));border:1px solid rgba(251,250,247,0.18);border-radius:1.25cqw;padding:1.25cqw 2cqw 1.15cqw;box-shadow:0 16px 40px rgba(0,0,0,0.40),inset 0 1px 0 rgba(251,250,247,0.08);display:flex;flex-direction:column;overflow:hidden;z-index:2;backdrop-filter:blur(10px);color:#FBFAF7}
+  .sdm-stage.is-vertical .sdm-card{left:5.5%;right:5.5%;width:auto;max-width:none;top:5%;height:40%;max-height:40%;transform:none;border-radius:4cqw;padding:4.6cqw 5.2cqw;box-shadow:0 24px 56px rgba(0,0,0,0.48)}
+  .sdm-card.is-inline{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:none;max-height:none;transform:none !important;border-radius:12px;padding:14px 18px;box-shadow:none;backdrop-filter:none;color:#FBFAF7;font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;box-sizing:border-box}
+  .sdm-ambient{position:absolute;top:-40%;bottom:-40%;width:28%;background:linear-gradient(90deg,transparent,rgba(251,250,247,0.055),transparent);transform:skewX(-18deg);pointer-events:none}
+  /* Warm editorial Pretendard sentence-case kicker (no monospace dev-slide uppercase!) */
+  .sdm-eyebrow{display:flex;align-items:center;gap:0.5em;font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:1.08cqw;font-weight:600;letter-spacing:-0.01em;text-transform:none;color:rgba(251,250,247,0.84);margin-bottom:0.55cqw;position:relative;z-index:2}
+  .sdm-stage.is-vertical .sdm-eyebrow{font-size:2.65cqw;margin-bottom:1.9cqw}
+  .sdm-card.is-inline .sdm-eyebrow{font-size:12px;margin-bottom:7px}
+  .sdm-live-dot{width:0.52em;height:0.52em;border-radius:50%;display:inline-block;flex:none}
   .sdm-body{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;position:relative;z-index:2}
   .sdm-src{font-size:0.9cqw;color:rgba(255,255,255,0.52);text-align:right;margin-top:0.45cqw;position:relative;z-index:2}
   .sdm-stage.is-vertical .sdm-src{font-size:2.05cqw;margin-top:1.4cqw}
@@ -724,7 +732,7 @@ export function renderMotionStageHtml(scenes, t, {
     cardHtml = `
       <div class="sdm-card${inlineCard ? ' is-inline' : ''}" style="opacity:${alpha.toFixed(3)};transform:${transformCss};border-color:${c}66">
         <div class="sdm-ambient" style="left:${sweepLeft}%"></div>
-        <div class="sdm-eyebrow" style="color:${c}"><i class="sdm-live-dot" style="background:${c};opacity:${livePulse}"></i>${esc(kicker)}</div>
+        <div class="sdm-eyebrow"><i class="sdm-live-dot" style="background:${c};opacity:${livePulse}"></i><span>${esc(kicker)}</span></div>
         <div class="sdm-body">${renderCardBody(scene, u, dur, isVertical, lang, exitFade)}</div>
         ${scene.sourceNote ? `<div class="sdm-src">${esc(scene.sourceNote)}</div>` : ''}
       </div>`;

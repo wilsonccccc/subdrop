@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ALLOWED_MEDIA_EXTS, ensureDataDirs, resolveDataDir } from './config.mjs';
 import { createDb } from './db.mjs';
 import { readJsonSafe, safeJoin } from './security.mjs';
-import { buildLayeredSummary, buildReaderDocument, cuesToSrt, cuesToVtt, formatReaderMarkdown } from './engine/documents.mjs';
+import { answerProjectQuestion, buildLayeredSummary, buildReaderDocument, cuesToSrt, cuesToVtt, formatReaderMarkdown } from './engine/documents.mjs';
 import { runProjectPipeline } from './engine/pipeline.mjs';
 import { resolveSourceInput } from './engine/sources.mjs';
 import { buildSourceAttribution, listProjectNotes, searchLibrary as searchStudyLib } from './engine/study.mjs';
@@ -160,6 +160,19 @@ export async function summarizeVideo({ projectId, uiLang, db: customDb } = {}) {
     cues: subs.cues || [],
     outlineText,
     glossary: project.glossary_text,
+    uiLang: uiLang || project.target_lang || 'ko',
+  });
+}
+
+export async function askVideoQuestion({ projectId, question, uiLang, db: customDb } = {}) {
+  const db = customDb || createDb();
+  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+  if (!project) throw new Error(`Project not found: ${projectId}`);
+  const subs = readJsonSafe(path.join(project.work_dir, 'subs.json'), { cues: [], meta: {} });
+  return answerProjectQuestion({
+    question: String(question || ''),
+    meta: subs.meta || { title: project.title, duration: project.duration },
+    cues: subs.cues || [],
     uiLang: uiLang || project.target_lang || 'ko',
   });
 }

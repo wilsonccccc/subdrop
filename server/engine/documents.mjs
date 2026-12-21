@@ -554,13 +554,16 @@ export async function answerProjectQuestion({ question, meta, cues = [], provide
   }
 
   const contextScript = scored.length
-    ? scored.map((s) => `[${formatTs(s.c.start)}] ${s.c.ko} (${s.c.en})`).join('\n')
+    ? scored.map((s) => (isEnUi
+        ? `[${formatTs(s.c.start)}] ${s.c.en || s.c.ko}`
+        : `[${formatTs(s.c.start)}] ${s.c.ko} (${s.c.en})`)).join('\n')
     : buildTimelineSampleScript(cues, 12000);
 
   const prompt = isEnUi
     ? `Answer the question strictly from the transcript excerpt of "${meta?.title || ''}".
+Write your answer strictly in English.
 If the answer is not in the transcript, reply strictly with: NOT_IN_TRANSCRIPT
-Otherwise cite timestamps like [01:23] in 2-4 clear sentences.
+Otherwise cite timestamps like [01:23] in 2-4 clear English sentences.
 
 Question: ${q}
 Transcript:

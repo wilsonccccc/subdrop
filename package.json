@@ -63,6 +63,7 @@
     "fixtures/seed_orbital/",
     "fixtures/sample_en.mp4",
     "docs/openapi.yaml",
+    "docs/LEGAL.md",
     "README.md",
     "README.ko.md",
     "CONTRIBUTING.md",

@@ -13,4 +13,4 @@ Please report security issues privately through GitHub Security Advisories at `h
 - Per-install random token (`~/.subdrop/token`, mode `0600`) required on `/api/*` endpoints.
 - Non-GET requests require `application/json` or `multipart/form-data` and same-origin `Origin`.
 - Executable and local model paths are read strictly from environment variables, never from HTTP.
-- Stored API keys are saved locally (`~/.subdrop/ai-config.json`, mode `0600`) and never sent to caller-supplied `baseUrl` values.
+- Stored API keys are saved locally (`~/.subdrop/ai-config.json`, mode `0600`), automatically cleared whenever a provider `baseUrl` changes, and never sent to caller-supplied `baseUrl` values.
