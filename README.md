@@ -1,5 +1,7 @@
 # subdrop
 
+<img width="100%" alt="subdrop 공부 일기 표지: 복면 고양이와 허스키 듀오" src="docs/diary/cover.png">
+
 **영어로만 된 영상, 전부 한국어로 만들어버리겠다.**
 
 [![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
@@ -12,7 +14,7 @@
 [English](README.en.md) · [사용법](docs/usage.ko.md) · [변경 이력](CHANGELOG.md) · [권리 안내](docs/LEGAL.md)
 
 ![실제 CC BY AI 연구자 인터뷰에 한국어·영어 두 줄 자막을 달아 재생한 subdrop 화면](docs/readme-hero.gif)
-<sub>Video: Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away — Palisade Research, CC BY (YouTube). Not affiliated.</sub>
+<sub>영상: 「Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away」 — Palisade Research, CC BY (YouTube). 원본에 subdrop 자막 화면을 덧입혀 편집했습니다. 영상 출연자·채널은 이 도구와 관계가 없으며 추천·보증하지 않았습니다.</sub>
 
 - 🎤 **15분짜리 영어 연설, 188줄 중 188줄 번역. 빠진 줄 0.** *(Claude로 약 80초)*
 - 🧠 **앱 안에 AI 0개. 머리는 내 Claude(또는 GPT)가 씁니다.**
@@ -37,13 +39,36 @@
 
 ---
 
+## 기능 둘러보기
+
+> 클릭 없이 쭉 내려 보세요. 전부 실제 화면입니다.
+
+<img width="100%" alt="기능 1: 영상 밑에 두 줄 자막, 문장 누르면 그 장면으로 이동" src="docs/diary/f1.png">
+
+<img width="100%" alt="기능 2: 크게 보기 영화관 모드" src="docs/diary/f2.png">
+
+<img width="100%" alt="기능 3: 3줄 요약과 근거 보기" src="docs/diary/f3.png">
+
+<img width="100%" alt="기능 4: 형광펜과 메모, Markdown·PDF·Anki 내보내기" src="docs/diary/f4.png">
+
+<img width="100%" alt="기능 5: 번역만 또는 원문만 읽기" src="docs/diary/f5.png">
+
+<img width="100%" alt="기능 6: 내 영상 서재와 검색" src="docs/diary/f6.png">
+
+<img width="100%" alt="기능 7: 휴대폰 화면" src="docs/diary/f7.png">
+
+<img width="100%" alt="기능 8: Claude 연결 상태 점검" src="docs/diary/f8.png">
+
+---
+
 ## 목차
 
 - [이럴 때 꺼내 쓰세요](#이럴-때-꺼내-쓰세요)
+- [기능 둘러보기](#기능-둘러보기)
 - [빠른 시작](#빠른-시작)
 - [설치 · 연결](#설치--연결)
 - [다른 나라 사용자](#다른-나라-사용자)
-- [주요 기능](#주요-기능)
+- [더 있는 기능](#더-있는-기능)
 - [검증 결과](#검증-결과)
 - [자주 묻는 질문](#자주-묻는-질문)
 - [개인용 · 법적 안내](#개인용--법적-안내)
@@ -64,16 +89,6 @@
 
 > 브라우저 없이 자막 파일만 뽑기: `npx -y github:woocheol33/subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
 
-<details>
-<summary>화면 미리보기 (학습 · 설정 · 모바일)</summary>
-
-![subdrop 학습 화면](docs/screenshots/ko/study_1440.png)
-
-![subdrop 로컬 설정 화면](docs/screenshots/ko/settings_1440.png)
-
-![subdrop 모바일 학습 화면](docs/screenshots/ko/study_390.png)
-
-</details>
 
 ---
 
@@ -125,11 +140,10 @@ translate this video into <language>: 'https://www.youtube.com/watch?v=4dbeEN12S
 
 ---
 
-## 주요 기능
+## 더 있는 기능
 
-- **한국어(원하는 언어) 두 줄 자막:** YouTube 영상 위에 덮지 않고 아래에 두며, 문장을 누르면 영상이 바로 이동합니다.
-- **누락 자동 검사:** `save_translation`이 줄 번호와 개수를 확인해 빠진 줄 없이 저장합니다.
-- **부가 기능 (선택):** 요약·챕터, 형광펜·메모, 복습 카드 + Anki CSV, 로컬 쉐도잉(녹음 직후 삭제), `SRT`/`VTT`/`ASS`/MD/PDF, 재생목록, Chrome/Edge 확장([`packages/extension`](packages/extension/README.md)), 자막 MP4/MP3(내 영상·허락/CC 전용).
+- **누락 자동 검사:** 번역을 저장할 때 줄 번호와 개수를 확인해서, 빠진 줄이 있으면 바로 잡아냅니다.
+- **그 밖에:** 복습 카드, 로컬 쉐도잉(녹음은 비교 직후 삭제), `SRT`/`VTT`/`ASS` 자막 파일, 재생목록, Chrome/Edge 확장([`packages/extension`](packages/extension/README.md)), 자막 MP4/MP3(내 영상·허락받은 영상·CC 영상만).
 
 ### 추가 기능: 모션 설명 영상 (선택)
 
@@ -181,9 +195,11 @@ A. 별도 빌드 없이 내장 `node:sqlite`를 쓰려고요.
 
 - **로컬 보호:** `127.0.0.1` 전용, 설치별 토큰(`~/.subdrop/token`, `0600`), 회원가입·텔레메트리·API 키 저장 없음. 완전 삭제: `rm -rf ~/.subdrop` 및 `npx -y github:woocheol33/subdrop setup --uninstall`.
 - **외부 접속:** `subdrop`은 AI 서버로 데이터를 보내지 않습니다. 내 Claude/GPT에 요청한 자막만 해당 클라이언트가 전송하며, 학습 화면을 열면 YouTube 플레이어와 썸네일이 Google 서버에서 로드됩니다. `yt-dlp`는 붙여 넣은 사이트에 접속합니다.
-- **비제휴 · 면책:** YouTube/Google, Anthropic, OpenAI, NASA와 제휴·후원 관계가 없으며 보증 없이 **있는 그대로(AS IS)** 제공됩니다(법률 자문 아님). 히어로 GIF·데모 영상은 CC BY(`Palisade Research`, `4dbeEN12S-U`)를 출처 표기와 함께 사용하며, 내장 오프라인 샘플은 NASA 공공저작물입니다. 자세한 내용은 [docs/LEGAL.md](docs/LEGAL.md), [SECURITY.ko.md](SECURITY.ko.md).
+- **비제휴 · 면책:** YouTube/Google, Anthropic, OpenAI, NASA와 제휴·후원 관계가 없으며 보증 없이 **있는 그대로(AS IS)** 제공됩니다(법률 자문 아님). 히어로 GIF·기능 화면·데모 영상은 CC BY 영상(`Palisade Research`, `4dbeEN12S-U`)에 자막 화면을 덧입혀 출처 표기와 함께 사용하며, 출연자·채널은 이 도구를 추천·보증하지 않았습니다. 내장 오프라인 샘플은 NASA 공공저작물입니다. 자세한 내용은 [docs/LEGAL.md](docs/LEGAL.md), [SECURITY.ko.md](SECURITY.ko.md).
 
 ---
+
+<img width="100%" alt="오늘의 일기 끝. 별 하나 눌러 주세요" src="docs/diary/end.png">
 
 ## 만든 사람
 

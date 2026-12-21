@@ -12,7 +12,7 @@ Click any line below the video to jump straight there. Personal, local study too
 [한국어 (메인 페이지)](README.md) · [Usage](docs/usage.md) · [Changelog](CHANGELOG.md) · [Legal](docs/LEGAL.md)
 
 ![Real subdrop study player on a CC BY AI researcher interview with bilingual subtitles](docs/readme-hero.gif)
-<sub>Video: Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away — Palisade Research, CC BY (YouTube). Not affiliated.</sub>
+<sub>Video: Ex-OpenAI Researcher: Superhuman AI is 0–4 Years Away — Palisade Research, CC BY (YouTube). Edited: subdrop subtitle UI overlaid on the original. The speaker and channel are not affiliated with and do not endorse this tool.</sub>
 
 - 🎤 **15-minute English speech: 188 out of 188 lines translated. Missing: 0.** *(about 80 s with Claude)*
 - 🧠 **0 AI inside the app. Your own Claude (or GPT) does the thinking.**
