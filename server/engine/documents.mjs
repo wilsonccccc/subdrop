@@ -4,6 +4,7 @@ import path from 'node:path';
 import { getServerConfig } from '../config.mjs';
 import { readJsonSafe } from '../security.mjs';
 import { ensureKoreanSentencePunctuation, formatDurationHms } from './quality.mjs';
+import { flattenCueLines, getCueSourceText, getCueTargetText, isEnLang, isKoLang, isRtlLang, normalizeBcp47 } from './validate.mjs';
 
 export function formatTs(sec = 0) {
   return formatDurationHms(sec);
@@ -48,10 +49,10 @@ export async function renderHtmlToPdf(html) {
   return p;
 }
 
-function cleanParaLine(s = '', en = '', targetLang = 'ko') {
-  const out = String(s || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
+function cleanParaLine(s = '', src = '', targetLang = 'ko') {
+  const out = flattenCueLines(s);
   if (!out) return out;
-  return targetLang === 'ko' ? ensureKoreanSentencePunctuation(out, en, null) : out;
+  return isKoLang(targetLang) ? ensureKoreanSentencePunctuation(out, src, null) : out;
 }
 
 export function parseOutlineChapters(outlineText = '') {
@@ -135,12 +136,12 @@ export function ensureChapterFullCoverage(rawChapters = [], cues = [], duration 
  * Cache key includes outlineHash + targetLang + cuesHash, and never caches while processing (VERIFY N3).
  */
 export function buildReaderDocument({ project, meta, cues = [], outlineText = '', targetLang }) {
-  const effectiveLang = targetLang || project?.target_lang || meta?.targetLang || 'ko';
+  const effectiveLang = normalizeBcp47(targetLang || project?.target_lang || meta?.targetLang || 'ko', 'ko');
   const workDir = project?.work_dir;
   const cachePath = workDir ? path.join(workDir, 'doc.json') : '';
   const outlineHash = crypto.createHash('sha1').update(String(outlineText || '')).digest('hex').slice(0, 10);
-  const cuesHash = crypto.createHash('sha1').update(JSON.stringify(cues.map((c) => [c.start, (c.ko || c.en || '').slice(0, 12)]))).digest('hex').slice(0, 10);
-  const signature = `v3:${effectiveLang}:${cues.length}:${cuesHash}:${outlineHash}`;
+  const cuesHash = crypto.createHash('sha1').update(JSON.stringify(cues.map((c) => [c.start, (getCueTargetText(c, effectiveLang) || getCueSourceText(c)).slice(0, 16)]))).digest('hex').slice(0, 10);
+  const signature = `v4:${effectiveLang}:${cues.length}:${cuesHash}:${outlineHash}`;
   const isCompleted = !project || project.status === 'completed';
 
   if (isCompleted && cachePath && fs.existsSync(cachePath)) {
@@ -172,8 +173,12 @@ export function buildReaderDocument({ project, meta, cues = [], outlineText = ''
       start: Number(cur.start.toFixed(2)),
       end: Number(cur.end.toFixed(2)),
       speaker: cur.speaker,
-      ko: cur.koParts.filter(Boolean).join(' '),
-      en: cur.enParts.filter(Boolean).join(' '),
+      source: cur.srcParts.filter(Boolean).join(' '),
+      target: cur.dstParts.filter(Boolean).join(' '),
+      targetLang: effectiveLang,
+      rtl: isRtlLang(effectiveLang),
+      ko: isKoLang(effectiveLang) ? cur.dstParts.filter(Boolean).join(' ') : '',
+      en: cur.srcParts.filter(Boolean).join(' '),
       cueIndices: cur.cueIndices,
     });
     cur = null;
@@ -186,8 +191,10 @@ export function buildReaderDocument({ project, meta, cues = [], outlineText = ''
     const gap = prev ? Number(c.start || 0) - Number(prev.end || 0) : 0;
     const speakerChanged = hasSpeakers && prev && (c.speaker || '') !== (prev.speaker || '');
     const chapterChanged = cur && cur.chapterNo !== ch.no;
-    const tooLong = cur && (cur.cueIndices.length >= 6 || cur.end - cur.start >= 28 || (cur.koParts.join(' ') || cur.enParts.join(' ')).length >= 170);
-    const endsCleanly = cur && /[.?!다요죠]$/.test(cur.koParts.at(-1) || cur.enParts.at(-1) || '');
+    const srcText = getCueSourceText(c);
+    const dstText = getCueTargetText(c, effectiveLang);
+    const tooLong = cur && (cur.cueIndices.length >= 6 || cur.end - cur.start >= 28 || (cur.dstParts.join(' ') || cur.srcParts.join(' ')).length >= 170);
+    const endsCleanly = cur && /[.?!。？！؟다요죠]$/.test(cur.dstParts.at(-1) || cur.srcParts.at(-1) || '');
 
     if (!cur || chapterChanged || speakerChanged || gap >= 1.8 || (tooLong && endsCleanly) || cur.cueIndices.length >= 8) {
       flush();
@@ -197,14 +204,14 @@ export function buildReaderDocument({ project, meta, cues = [], outlineText = ''
         start: Number(c.start || 0),
         end: Number(c.end || c.start || 0),
         speaker: c.speaker || '',
-        koParts: c.ko ? [cleanParaLine(c.ko, c.en, 'ko')] : [],
-        enParts: c.en ? [cleanParaLine(c.en, '', 'en')] : [],
+        dstParts: dstText ? [cleanParaLine(dstText, srcText, effectiveLang)] : [],
+        srcParts: srcText ? [cleanParaLine(srcText, '', 'en')] : [],
         cueIndices: [idx],
       };
     } else {
       cur.end = Math.max(cur.end, Number(c.end || c.start || 0));
-      if (c.ko) cur.koParts.push(cleanParaLine(c.ko, c.en, 'ko'));
-      if (c.en) cur.enParts.push(cleanParaLine(c.en, '', 'en'));
+      if (dstText) cur.dstParts.push(cleanParaLine(dstText, srcText, effectiveLang));
+      if (srcText) cur.srcParts.push(cleanParaLine(srcText, '', 'en'));
       cur.cueIndices.push(idx);
     }
   }
@@ -227,13 +234,13 @@ export function buildReaderDocument({ project, meta, cues = [], outlineText = ''
   return doc;
 }
 
-function findEvidenceCues(cues, start, end, claimText = '') {
+function findEvidenceCues(cues, start, end, claimText = '', targetLang = 'ko') {
   const s = Math.max(0, Number(start || 0) - 2.5);
   const e = Math.max(s + 4, Number(end || start || 0) + 3.0);
   const windowCues = cues.filter((c) => Number(c.end || 0) >= s && Number(c.start || 0) <= e);
   const picked = windowCues.length ? windowCues.slice(0, 4) : cues.slice(0, 2);
   const nums = (String(claimText || '').match(/\d+(?:\.\d+)?/g) || []).filter((n) => Number(n) > 3);
-  const fullSrc = cues.map((c) => `${c.ko || ''} ${c.en || ''}`).join(' ');
+  const fullSrc = cues.map((c) => `${getCueTargetText(c, targetLang)} ${getCueSourceText(c)}`).join(' ');
   const mismatchedNumbers = nums.filter((n) => !fullSrc.includes(n));
   return {
     grounded: picked.length > 0 && mismatchedNumbers.length === 0,
@@ -241,18 +248,21 @@ function findEvidenceCues(cues, start, end, claimText = '') {
     evidence: picked.map((c) => ({
       start: Number(c.start || 0),
       end: Number(c.end || 0),
+      target: cleanParaLine(getCueTargetText(c, targetLang), getCueSourceText(c), targetLang),
+      source: cleanParaLine(getCueSourceText(c), '', 'en'),
       ko: cleanParaLine(c.ko, c.en, 'ko'),
-      en: cleanParaLine(c.en, '', 'en'),
+      en: cleanParaLine(getCueSourceText(c), '', 'en'),
     })),
   };
 }
 
-export function attachGrounding(summary, cues = []) {
+export function attachGrounding(summary, cues = [], targetLang = '') {
+  const effLang = normalizeBcp47(targetLang || summary?.lang || 'ko', 'ko');
   const groundItem = (item) => {
     const start = Number(item?.start ?? 0);
     const end = Number(item?.end ?? start + 4);
     const text = item?.text || item?.summary || item?.ko || '';
-    const check = findEvidenceCues(cues, start, end, text);
+    const check = findEvidenceCues(cues, start, end, text, effLang);
     return { ...item, start, end, grounded: check.grounded, mismatchedNumbers: check.mismatchedNumbers, evidence: check.evidence };
   };
   return {
@@ -270,23 +280,31 @@ export function attachGrounding(summary, cues = []) {
  * Never calls any LLM inside subdrop (R9 kordoc model).
  */
 export function readSavedSummary({ project, cues = [], uiLang } = {}) {
-  const effectiveLang = uiLang || project?.target_lang || 'ko';
-  const langKey = String(effectiveLang).toLowerCase().startsWith('en') ? 'en' : 'ko';
   const workDir = project?.work_dir;
   if (!workDir) return null;
-  const target = path.join(workDir, `summary_${langKey}.json`);
-  const fallback = path.join(workDir, `summary_${langKey === 'ko' ? 'en' : 'ko'}.json`);
-  const chosen = fs.existsSync(target) ? target : fs.existsSync(fallback) ? fallback : '';
+  const candidates = [];
+  const pushLang = (l) => {
+    const norm = normalizeBcp47(l, '');
+    if (norm && !candidates.includes(norm)) candidates.push(norm);
+  };
+  if (uiLang) pushLang(uiLang);
+  if (project?.target_lang) pushLang(project.target_lang);
+  pushLang('en');
+  pushLang('ko');
+  const chosen = candidates
+    .map((l) => path.join(workDir, `summary_${l}.json`))
+    .find((p) => fs.existsSync(p));
   if (!chosen) return null;
   const saved = readJsonSafe(chosen, null);
   if (!saved || !Array.isArray(saved.threeLines) || !saved.threeLines.length) return null;
-  return attachGrounding(saved, cues);
+  return attachGrounding(saved, cues, saved.lang || project?.target_lang || uiLang || 'ko');
 }
 
 export function formatReaderMarkdown({ project, doc, cues = [], uiLang = 'ko' }) {
-  const isEnUi = String(uiLang || 'ko').toLowerCase().startsWith('en');
+  const isKoUi = isKoLang(uiLang);
+  const targetLang = normalizeBcp47(project?.target_lang || uiLang || 'ko', 'ko');
   const rawAttr = String(project.attribution || project.source_url || '').trim();
-  const rightsTag = isEnUi ? 'Personal study only' : '개인 학습용';
+  const rightsTag = isKoUi ? '개인 학습용' : 'Personal study only';
   const hasRightsAlready = /개인 학습용|내 영상|허락·공공저작물|Personal study only|Creator video|Licensed \/ Public Domain/i.test(rawAttr);
   const attrLine = hasRightsAlready ? rawAttr : [rawAttr, rightsTag].filter(Boolean).join(' · ');
   const lines = [
@@ -299,39 +317,47 @@ export function formatReaderMarkdown({ project, doc, cues = [], uiLang = 'ko' })
     lines.push(`## ${ch.no}. ${ch.title} (${formatTs(ch.start)})`, '');
     const paras = (doc.paragraphs || []).filter((p) => p.chapterNo === ch.no);
     for (const p of paras) {
-      const main = p.ko || p.en || '';
+      const dst = p.target || p.ko || '';
+      const src = p.source || p.en || '';
+      const main = dst || src || '';
       lines.push(`**[${formatTs(p.start)}]** ${main}`);
-      if (p.ko && p.en) lines.push(`> ${p.en}`);
+      if (dst && src) lines.push(`> ${src}`);
       lines.push('');
     }
   }
   if (!doc.chapters?.length && cues.length) {
-    for (const c of cues) lines.push(`[${formatTs(c.start)}] ${c.ko || ''} / ${c.en || ''}`);
+    for (const c of cues) lines.push(`[${formatTs(c.start)}] ${getCueTargetText(c, targetLang)} / ${getCueSourceText(c)}`);
   }
   return lines.join('\n');
 }
 
 export function formatDocumentExportHtml({ project, doc, uiLang = 'ko' }) {
-  const isEnUi = String(uiLang || 'ko').toLowerCase().startsWith('en');
+  const isKoUi = isKoLang(uiLang);
+  const targetLang = normalizeBcp47(project?.target_lang || uiLang || 'ko', 'ko');
+  const rtl = isRtlLang(targetLang);
   const body = (doc.chapters || []).map((ch) => {
-    const paras = (doc.paragraphs || []).filter((p) => p.chapterNo === ch.no).map((p) => `
+    const paras = (doc.paragraphs || []).filter((p) => p.chapterNo === ch.no).map((p) => {
+      const dst = p.target || p.ko || '';
+      const src = p.source || p.en || '';
+      return `
       <div class="para">
         <span class="ts">${escHtml(formatTs(p.start))}</span>
         <div>
-          <p class="ko">${escHtml(p.ko || p.en)}</p>
-          ${p.ko && p.en ? `<p class="en">${escHtml(p.en)}</p>` : ''}
+          <p class="ko"${rtl && dst ? ' dir="rtl"' : ''}>${escHtml(dst || src)}</p>
+          ${dst && src ? `<p class="en">${escHtml(src)}</p>` : ''}
         </div>
-      </div>`).join('');
+      </div>`;
+    }).join('');
     return `<section><h2>${escHtml(String(ch.no))}. ${escHtml(ch.title)}</h2>${paras}</section>`;
   }).join('');
 
   const rawAttr = String(project.attribution || project.source_url || '').trim();
-  const rightsTag = isEnUi ? 'Personal study only' : '개인 학습용';
+  const rightsTag = isKoUi ? '개인 학습용' : 'Personal study only';
   const hasRightsAlready = /개인 학습용|내 영상|허락·공공저작물|Personal study only|Creator video|Licensed \/ Public Domain/i.test(rawAttr);
   const metaLine = hasRightsAlready ? rawAttr : [rawAttr, rightsTag].filter(Boolean).join(' · ');
-  return `<!doctype html><html lang="${isEnUi ? 'en' : 'ko'}"><head><meta charset="utf-8"><title>${escHtml(project.title)}</title>
+  return `<!doctype html><html lang="${escHtml(targetLang)}"><head><meta charset="utf-8"><title>${escHtml(project.title)}</title>
   <style>
-    body{font-family:"Apple SD Gothic Neo",-apple-system,sans-serif;max-width:740px;margin:0 auto;padding:34px;color:#16151A;line-height:1.7}
+    body{font-family:"Apple SD Gothic Neo","Hiragino Sans",-apple-system,sans-serif;max-width:740px;margin:0 auto;padding:34px;color:#16151A;line-height:1.7}
     h1{font-size:22px;margin-bottom:6px}.meta{font-size:12px;color:#6E6A62;margin-bottom:24px;border-bottom:1px solid #ECE8E0;padding-bottom:12px}
     h2{font-size:16px;margin:24px 0 10px;color:#16151A}.para{display:grid;grid-template-columns:56px 1fr;gap:8px;margin-bottom:14px}
     .ts{font-family:monospace;font-size:11px;color:#6E6A62;padding-top:4px}.ko{margin:0;font-size:14.5px}.en{margin:4px 0 0;font-size:12.5px;color:#6E6A62}
@@ -342,7 +368,7 @@ export function formatDocumentExportHtml({ project, doc, uiLang = 'ko' }) {
   </body></html>`;
 }
 
-export function cuesToSrt(cues = [], style = 'koen') {
+export function cuesToSrt(cues = [], style = 'koen', targetLang = '') {
   const fmt = (sec) => {
     const ms = Math.max(0, Math.round(Number(sec || 0) * 1000));
     const h = Math.floor(ms / 3600000);
@@ -352,21 +378,21 @@ export function cuesToSrt(cues = [], style = 'koen') {
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(r).padStart(3, '0')}`;
   };
   return cues.map((c, i) => {
-    const ko = String(c.ko || '').replace(/\n/g, ' ').trim();
-    const en = String(c.en || '').replace(/\n/g, ' ').trim();
-    const body = style === 'ko' ? (ko || en) : [ko, en].filter(Boolean).join('\n');
+    const dst = flattenCueLines(getCueTargetText(c, targetLang || c?.targetLang || 'ko'));
+    const src = flattenCueLines(getCueSourceText(c));
+    const body = (style === 'ko' || style === 'target') ? (dst || src) : [dst, src].filter(Boolean).join('\n');
     return `${i + 1}\n${fmt(c.start)} --> ${fmt(c.end)}\n${body}\n`;
   }).join('\n');
 }
 
-export function cuesToVtt(cues = [], style = 'koen') {
-  return 'WEBVTT\n\n' + cuesToSrt(cues, style).replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+export function cuesToVtt(cues = [], style = 'koen', targetLang = '') {
+  return 'WEBVTT\n\n' + cuesToSrt(cues, style, targetLang).replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
 }
 
 /**
  * Generates an editor-ready 2-line bilingual ASS v4+ subtitle file (Premiere, CapCut, Final Cut, Resolve).
  */
-export function cuesToAss(cues = [], { title = 'subdrop subtitles', style = 'koen', fontName = 'Pretendard' } = {}) {
+export function cuesToAss(cues = [], { title = 'subdrop subtitles', style = 'koen', fontName = 'Pretendard', targetLang = '' } = {}) {
   const fmtAss = (sec) => {
     const cs = Math.max(0, Math.round(Number(sec || 0) * 100));
     const h = Math.floor(cs / 360000);
@@ -375,7 +401,7 @@ export function cuesToAss(cues = [], { title = 'subdrop subtitles', style = 'koe
     const r = cs % 100;
     return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(r).padStart(2, '0')}`;
   };
-  const escAss = (txt) => String(txt || '').replace(/[{}]/g, '').replace(/\r?\n/g, ' ').trim();
+  const escAss = (txt) => flattenCueLines(String(txt || '').replace(/[{}]/g, ''));
   const safeFont = /^[a-zA-Z0-9\s-]+$/.test(fontName) ? fontName : 'Pretendard';
   const header = [
     '[Script Info]',
@@ -398,15 +424,17 @@ export function cuesToAss(cues = [], { title = 'subdrop subtitles', style = 'koe
   for (const c of Array.isArray(cues) ? cues : []) {
     const start = fmtAss(c.start);
     const end = fmtAss(Math.max(Number(c.start || 0) + 0.5, Number(c.end || 0)));
-    const ko = escAss(c.ko);
-    const en = escAss(c.en);
-    if (!ko && !en) continue;
-    if (style === 'ko' || !en) {
-      lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${ko || en}`);
-    } else if (!ko) {
-      lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${en}`);
+    const effLang = targetLang || c?.targetLang || 'ko';
+    const dstRaw = escAss(getCueTargetText(c, effLang));
+    const dst = dstRaw && isRtlLang(effLang) ? `\u202B${dstRaw}\u202C` : dstRaw;
+    const src = escAss(getCueSourceText(c));
+    if (!dst && !src) continue;
+    if (style === 'ko' || style === 'target' || !src) {
+      lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${dst || src}`);
+    } else if (!dst) {
+      lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${src}`);
     } else {
-      const text = `${ko}\\N{\\rSecondary}${en}`;
+      const text = `${dst}\\N{\\rSecondary}${src}`;
       lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${text}`);
     }
   }

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Download, Highlighter, MessageSquare, Repeat, Star } from 'lucide-react';
 import { Dict, UiLang } from '../i18n';
-import { formatDuration } from '../lib/format';
+import { formatDuration, getCueDisplaySource, getCueDisplayTarget, isRtlLangCode } from '../lib/format';
 import { apiFetch, downloadWithToken, isStaticDemoMode } from '../lib/api';
 import { ChapterItem, CueItem } from './VideoStage';
 
@@ -11,6 +11,10 @@ export interface ParagraphDoc {
   chapterTitle: string;
   start: number;
   end: number;
+  source?: string;
+  target?: string;
+  targetLang?: string;
+  rtl?: boolean;
   ko: string;
   en: string;
   cueIndices: number[];
@@ -37,6 +41,7 @@ interface StudyTranscriptProps {
   notes: StudyNoteItem[];
   activeCueIdx: number;
   displayMode: 'both' | 'ko' | 'en';
+  targetLang?: string;
   threeLines: { text: string; start: number }[];
   dict: Dict;
   lang: UiLang;
@@ -54,6 +59,7 @@ export function StudyTranscript({
   notes,
   activeCueIdx,
   displayMode,
+  targetLang,
   threeLines,
   dict,
   lang,
@@ -110,8 +116,8 @@ export function StudyTranscript({
         memo: patch.memo ?? (noteByCue.get(idx)?.memo || ''),
         phraseSrc: patch.phraseSrc ?? '',
         phraseDst: patch.phraseDst ?? '',
-        sourceText: cue.en,
-        targetText: String(cue.ko || '').replace(/\n/g, ' '),
+        sourceText: getCueDisplaySource(cue),
+        targetText: getCueDisplayTarget(cue, targetLang),
       }),
     });
     onNoteSaved(res.note);
@@ -128,7 +134,7 @@ export function StudyTranscript({
     if (!term) return;
     const res = await apiFetch<{ term: string; pos: string; meaning: string; note: string }>(`/api/projects/${projectId}/lookup`, {
       method: 'POST',
-      body: JSON.stringify({ term, contextSrc: cue.en, contextDst: cue.ko, lang }),
+      body: JSON.stringify({ term, contextSrc: getCueDisplaySource(cue), contextDst: getCueDisplayTarget(cue, targetLang), lang }),
     });
     setLookupResult(res);
   };
@@ -216,11 +222,16 @@ export function StudyTranscript({
                   </button>
                   <div style={{ minWidth: 0 }}>
                     {displayMode !== 'en' && (
-                      <div className="sd-prose-ko">
+                      <div
+                        className="sd-prose-ko"
+                        dir={para.rtl || isRtlLangCode(targetLang || para.targetLang) ? 'rtl' : undefined}
+                        style={para.rtl || isRtlLangCode(targetLang || para.targetLang) ? { textAlign: 'right' } : undefined}
+                      >
                         {para.cueIndices.map((ci) => {
                           const cue = cues[ci];
                           if (!cue) return null;
                           const note = noteByCue.get(ci);
+                          const dst = getCueDisplayTarget(cue, targetLang || para.targetLang);
                           const cls = [
                             'sd-cue',
                             ci === activeCueIdx ? 'now' : '',
@@ -239,7 +250,7 @@ export function StudyTranscript({
                                 setAutoFollow(true);
                               }}
                             >
-                              {cue.ko ? cue.ko.replace(/\n/g, ' ') : (cue.pending ? '...' : '')}{' '}
+                              {dst || (cue.pending ? '...' : '')}{' '}
                             </span>
                           );
                         })}
@@ -261,7 +272,7 @@ export function StudyTranscript({
                                 setAutoFollow(true);
                               }}
                             >
-                              {cue.en}{' '}
+                              {getCueDisplaySource(cue)}{' '}
                             </span>
                           );
                         })}
@@ -278,7 +289,7 @@ export function StudyTranscript({
                           type="button"
                           onClick={() => {
                             const c = cues[selectedIdx];
-                            void saveAction(selectedIdx, { phraseSrc: c.en.slice(0, 80), phraseDst: String(c.ko || '').replace(/\n/g, ' ').slice(0, 100) });
+                            void saveAction(selectedIdx, { phraseSrc: getCueDisplaySource(c).slice(0, 80), phraseDst: getCueDisplayTarget(c, targetLang).slice(0, 100) });
                           }}
                           style={{ background: 'transparent', border: 0, color: 'inherit', fontSize: 12, padding: '5px 8px', borderRadius: 6, display: 'inline-flex', gap: 4, alignItems: 'center' }}
                         >

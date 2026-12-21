@@ -1,5 +1,7 @@
 # Legal, Privacy & Rights Guide
 
+> **Personal use only:** `subdrop` is a personal, local study tool. Use it on your own computer for your own study. Not for running a public service, redistributing videos/subtitles, or bulk/commercial use. *(The source code remains under the MIT license; this is a usage note about third-party content rights, not a license change. There is no hosted or public demo service.)*
+>
 > **Disclaimer (Not Legal Advice):** `subdrop` is open-source, local-first software provided **"AS IS"**, without warranty of any kind. Nothing in this repository constitutes legal advice. `subdrop` is **not affiliated with or endorsed by Anthropic, YouTube/Google, NASA, or any third-party platform**; product names are used solely to describe compatibility.
 
 ## Local-First Model & User Responsibility
@@ -27,6 +29,8 @@
 
 ## 한국어 안내 (비법률 자문)
 
+> **개인 학습 전용 안내:** `subdrop`은 내 컴퓨터에서 혼자 공부하기 위한 개인용 로컬 도구입니다. 공개 서비스 운영, 영상·자막 재배포, 대량·상업적 용도로는 사용하지 마세요. *(소스 코드는 MIT 라이선스이며, 본 문구는 라이선스 변경이 아니라 제3자 콘텐츠 권리에 대한 안내입니다. 호스팅/공개 데모 서비스는 운영하지 않습니다.)*
+>
 > **면책 고지:** `subdrop`은 어떠한 보증도 없이 **"있는 그대로(AS IS)"** 제공되는 오픈소스 로컬 도구이며, 본 문서는 법률 자문이 아닙니다. `subdrop`은 **Anthropic, YouTube/Google, NASA 및 어떠한 플랫폼과도 제휴·후원·보증 관계가 없으며**, 명칭은 호환성 설명 목적으로만 사용됩니다.
 
 - **로컬 우선 및 사용자 책임:** 별도 서버·회원가입·텔레메트리·API 키 없이 내 컴퓨터에서 결정적으로 실행됩니다(`yt-dlp`, 로컬 Whisper, 큐 ID 검증, 로컬 플레이어, SRT/VTT/ASS/자막 입히기). 번역·요약·Q&A·퀴즈·모션 설명 영상은 사용자가 MCP로 연결한 자신의 Claude가 수행합니다. 입력한 링크·파일의 이용 권리와 각 플랫폼·클라이언트 약관 준수 책임은 사용자에게 있습니다.

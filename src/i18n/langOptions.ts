@@ -9,4 +9,6 @@ export const TARGET_LANG_OPTIONS = [
   { code: 'pt', label: 'Português' },
   { code: 'vi', label: 'Tiếng Việt' },
   { code: 'id', label: 'Bahasa Indonesia' },
+  { code: 'ar', label: 'العربية' },
+  { code: 'he', label: 'עברית' },
 ];

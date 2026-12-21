@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { spawn } from 'node:child_process';
 import { APP_ROOT, getServerConfig } from '../config.mjs';
 import { esc } from '../../packages/core/index.mjs';
+import { flattenCueLines, getCueSourceText, getCueTargetText, isRtlLang } from './validate.mjs';
 
 let _browserQueue = Promise.resolve();
 function withExportBrowserLock(fn) {
@@ -62,13 +63,15 @@ function buildAttribHtml({ aspect, width, height, attribution }) {
   </body></html>`;
 }
 
-function renderCueOnlyMarkup(cue) {
-  const koText = cue?.ko ? String(cue.ko).replace(/\s*\n\s*/g, ' ').trim() : '';
-  const enText = cue?.en ? String(cue.en).replace(/\s*\n\s*/g, ' ').trim() : '';
-  if (!koText && !enText) return '';
+function renderCueOnlyMarkup(cue, targetLang = '') {
+  const effLang = targetLang || cue?.targetLang || 'ko';
+  const dstText = flattenCueLines(getCueTargetText(cue, effLang));
+  const srcText = flattenCueLines(getCueSourceText(cue));
+  if (!dstText && !srcText) return '';
+  const rtlAttr = isRtlLang(effLang) ? ' dir="rtl"' : '';
   return `<div class="cap-wrap"><div class="sdm-cap-box">
-    ${koText ? `<div class="sdm-cap-ko" style="--ko-len:${Math.max(8, koText.length)}">${esc(koText)}</div>` : ''}
-    ${enText ? `<div class="sdm-cap-en" style="--en-len:${Math.max(12, enText.length)}">${esc(enText)}</div>` : ''}
+    ${dstText ? `<div class="sdm-cap-ko"${rtlAttr} style="--ko-len:${Math.max(8, dstText.length)}">${esc(dstText)}</div>` : ''}
+    ${srcText ? `<div class="sdm-cap-en" style="--en-len:${Math.max(12, srcText.length)}">${esc(srcText)}</div>` : ''}
   </div></div>`;
 }
 
@@ -193,7 +196,7 @@ export async function exportBurnedSubtitlesMp4({
       for (let k = 0; k < usableCues.length; k++) {
         if (signal?.aborted) throw new Error('Job cancelled');
         const c = usableCues[k];
-        const html = renderCueOnlyMarkup(c);
+        const html = renderCueOnlyMarkup(c, lang);
         if (!html) continue;
         await page.evaluate((h) => window.SET_HTML(h), html);
         const file = `cap_${String(k).padStart(4, '0')}.png`;

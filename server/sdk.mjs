@@ -9,7 +9,7 @@ import { buildReaderDocument, cuesToAss, cuesToSrt, cuesToVtt, formatReaderMarkd
 import { runProjectPipeline } from './engine/pipeline.mjs';
 import { resolveSourceInput } from './engine/sources.mjs';
 import { buildSourceAttribution, listProjectNotes, searchLibrary as searchStudyLib, upsertStudyNote } from './engine/study.mjs';
-import { computeTranslationCoverage, normalizeCueIds, validateAndApplyTranslation, validateAndBuildSummary } from './engine/validate.mjs';
+import { computeTranslationCoverage, getCueSourceText, getCueTargetText, normalizeBcp47, normalizeCueIds, validateAndApplyTranslation, validateAndBuildSummary } from './engine/validate.mjs';
 import { bootstrapDemoData } from './seed.mjs';
 
 function isWithinAllowedOutputRoot(targetDir) {
@@ -79,8 +79,9 @@ export async function processVideo({
     sourceKind = /\.(mp3|m4a|wav|ogg|flac|aac|opus)$/i.test(ext) ? 'audio' : 'video';
   }
 
+  const safeTargetLang = normalizeBcp47(targetLang, 'ko');
   const safeRights = ['own', 'licensed', 'personal_study'].includes(rightsType) ? rightsType : 'personal_study';
-  const attr = buildSourceAttribution({ title, channel: sourceExtractor, source_url: isUrl ? sourceUrl : '', rights_type: safeRights }, targetLang);
+  const attr = buildSourceAttribution({ title, channel: sourceExtractor, source_url: isUrl ? sourceUrl : '', rights_type: safeRights }, safeTargetLang);
 
   db.prepare(`
     INSERT INTO projects (
@@ -90,7 +91,7 @@ export async function processVideo({
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 'queued', 0, ?, 0, ?)
   `).run(
     projectId, title, sourceExtractor, sourceUrl, isUrl ? sourceExtractor : 'upload', sourceKind, sourceExtractor,
-    sourceLang, targetLang, subtitleStyle === 'ko' ? 'ko' : 'koen', safeRights, attr, String(glossaryText || ''),
+    sourceLang, safeTargetLang, subtitleStyle === 'ko' ? 'ko' : 'koen', safeRights, attr, String(glossaryText || ''),
     workDir, process.pid
   );
 
@@ -98,7 +99,7 @@ export async function processVideo({
 
   const subs = readJsonSafe(path.join(workDir, 'subs.json'), { cues: [], meta: {} });
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
-  const doc = buildReaderDocument({ project, meta: subs.meta, cues: subs.cues, outlineText: '', targetLang });
+  const doc = buildReaderDocument({ project, meta: subs.meta, cues: subs.cues, outlineText: '', targetLang: safeTargetLang });
 
   const writtenFiles = [];
   if (outDir) {
@@ -113,11 +114,11 @@ export async function processVideo({
       fs.writeFileSync(target, content, 'utf8');
       writtenFiles.push(target);
     };
-    safeWrite('subtitles.srt', cuesToSrt(subs.cues, subtitleStyle));
-    safeWrite('subtitles.vtt', cuesToVtt(subs.cues, subtitleStyle));
-    safeWrite('subtitles.ass', cuesToAss(subs.cues, { title: project.title, style: subtitleStyle }));
-    safeWrite('study.md', formatReaderMarkdown({ project, doc, cues: subs.cues, uiLang: targetLang }));
-    safeWrite('transcript.json', JSON.stringify({ id: project.id, title: project.title, meta: subs.meta, cues: normalizeCueIds(subs.cues) }, null, 2));
+    safeWrite('subtitles.srt', cuesToSrt(subs.cues, subtitleStyle, safeTargetLang));
+    safeWrite('subtitles.vtt', cuesToVtt(subs.cues, subtitleStyle, safeTargetLang));
+    safeWrite('subtitles.ass', cuesToAss(subs.cues, { title: project.title, style: subtitleStyle, targetLang: safeTargetLang }));
+    safeWrite('study.md', formatReaderMarkdown({ project, doc, cues: subs.cues, uiLang: safeTargetLang }));
+    safeWrite('transcript.json', JSON.stringify({ id: project.id, title: project.title, targetLang: safeTargetLang, meta: subs.meta, cues: normalizeCueIds(subs.cues, { targetLang: safeTargetLang }) }, null, 2));
   }
 
   return {
@@ -131,24 +132,29 @@ export async function processVideo({
   };
 }
 
-export function getTranscript({ projectId, format = 'json', db: customDb } = {}) {
+export function getTranscript({ projectId, format = 'json', targetLang, db: customDb } = {}) {
   const db = customDb || createDb();
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
   if (!project) throw new Error(`Project not found: ${projectId}`);
+  const effLang = normalizeBcp47(targetLang || project.target_lang || 'ko', 'ko');
   const subs = readJsonSafe(path.join(project.work_dir, 'subs.json'), { cues: [], meta: {} });
-  const cues = normalizeCueIds(subs?.cues || []);
-  if (format === 'srt') return cuesToSrt(cues, project.subtitle_style);
-  if (format === 'vtt') return cuesToVtt(cues, project.subtitle_style);
-  if (format === 'ass') return cuesToAss(cues, { title: project.title, style: project.subtitle_style });
-  if (format === 'txt') return cues.map((c) => `[#${c.id} ${c.start.toFixed(1)}s] ${c.en || ''}${c.ko ? `\n  ${String(c.ko).replace(/\n/g, ' ')}` : ''}`).join('\n');
+  const cues = normalizeCueIds(subs?.cues || [], { targetLang: effLang });
+  if (format === 'srt') return cuesToSrt(cues, project.subtitle_style, effLang);
+  if (format === 'vtt') return cuesToVtt(cues, project.subtitle_style, effLang);
+  if (format === 'ass') return cuesToAss(cues, { title: project.title, style: project.subtitle_style, targetLang: effLang });
+  if (format === 'txt') return cues.map((c) => {
+    const src = getCueSourceText(c);
+    const dst = getCueTargetText(c, effLang).replace(/\n/g, ' ');
+    return `[#${c.id} ${c.start.toFixed(1)}s] ${src}${dst ? `\n  ${dst}` : ''}`;
+  }).join('\n');
   return {
     id: project.id,
     title: project.title,
     sourceLang: project.source_lang,
-    targetLang: project.target_lang,
+    targetLang: effLang,
     rightsType: project.rights_type,
     attribution: project.attribution,
-    coverage: computeTranslationCoverage(cues, project.target_lang),
+    coverage: computeTranslationCoverage(cues, effLang),
     cues,
   };
 }
@@ -161,13 +167,14 @@ export function saveTranslation({ projectId, targetLang = 'ko', items = [], allo
   const subs = readJsonSafe(subsPath, { id: projectId, meta: {}, cues: [] });
   const res = validateAndApplyTranslation(subs.cues || [], items, { targetLang, allowPartial });
   if (!res.ok) throw new Error(res.error);
+  const normLang = res.targetLang || normalizeBcp47(targetLang, 'ko');
 
-  fs.writeFileSync(subsPath, JSON.stringify({ ...subs, id: projectId, cues: res.cues }, null, 1), 'utf8');
-  fs.writeFileSync(path.join(project.work_dir, 'subtitles.srt'), cuesToSrt(res.cues, project.subtitle_style || 'koen'), 'utf8');
-  fs.writeFileSync(path.join(project.work_dir, 'subtitles.vtt'), cuesToVtt(res.cues, project.subtitle_style || 'koen'), 'utf8');
-  fs.writeFileSync(path.join(project.work_dir, 'subtitles.ass'), cuesToAss(res.cues, { title: project.title, style: project.subtitle_style || 'koen' }), 'utf8');
-  db.prepare(`UPDATE projects SET target_lang = ?, updated_at = datetime('now') WHERE id = ?`).run(targetLang, projectId);
-  return { ok: true, projectId, targetLang, ...res.report };
+  fs.writeFileSync(subsPath, JSON.stringify({ ...subs, id: projectId, targetLang: normLang, cues: res.cues }, null, 1), 'utf8');
+  fs.writeFileSync(path.join(project.work_dir, 'subtitles.srt'), cuesToSrt(res.cues, project.subtitle_style || 'koen', normLang), 'utf8');
+  fs.writeFileSync(path.join(project.work_dir, 'subtitles.vtt'), cuesToVtt(res.cues, project.subtitle_style || 'koen', normLang), 'utf8');
+  fs.writeFileSync(path.join(project.work_dir, 'subtitles.ass'), cuesToAss(res.cues, { title: project.title, style: project.subtitle_style || 'koen', targetLang: normLang }), 'utf8');
+  db.prepare(`UPDATE projects SET target_lang = ?, updated_at = datetime('now') WHERE id = ?`).run(normLang, projectId);
+  return { ok: true, projectId, targetLang: normLang, ...res.report };
 }
 
 export function saveSummary({ projectId, uiLang = 'ko', threeLines = [], keyPoints = [], chapters = [], quotes = [], actionItems = [], glossary = [], db: customDb } = {}) {
@@ -213,6 +220,7 @@ export function listLibrary({ db: customDb } = {}) {
       rightsType: item.rights_type,
       status: item.status,
       cueCount: cov.total,
+      targetLang: cov.targetLang,
       translatedPct: cov.pct,
       expressionCount: item.expressionCount,
     };

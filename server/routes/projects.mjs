@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import {
   ALLOWED_ASPECT_RATIOS,
   ALLOWED_RIGHTS_TYPES,
-  SUPPORTED_TARGET_LANGS,
   ensureDataDirs,
   getServerConfig,
 } from '../config.mjs';
@@ -39,6 +38,8 @@ import {
 } from '../engine/pipeline.mjs';
 import {
   computeTranslationCoverage,
+  isKoLang,
+  normalizeBcp47,
   normalizeCueIds,
   validateAndApplyTranslation,
   validateAndBuildSummary,
@@ -56,7 +57,7 @@ import {
   upsertStudyNote,
 } from '../engine/study.mjs';
 
-const VALID_LANG_CODES = new Set(SUPPORTED_TARGET_LANGS.map((l) => l.code));
+// Accepts any valid BCP-47 targetLang via normalizeBcp47
 
 export function createProjectsRouter(db) {
   const router = express.Router();
@@ -113,7 +114,7 @@ export function createProjectsRouter(db) {
       return res.status(400).json({ error: 'aspectRatios must contain only 16:9, 9:16, or 1:1.' });
     }
 
-    const targetLang = VALID_LANG_CODES.has(body.targetLang) ? body.targetLang : 'ko';
+    const targetLang = normalizeBcp47(body.targetLang, 'ko');
     const sourceLang = typeof body.sourceLang === 'string' && /^[a-z-]{2,10}$/i.test(body.sourceLang) ? body.sourceLang : 'auto';
     const subtitleStyle = body.subtitleStyle === 'ko' ? 'ko' : 'koen';
     const glossaryText = String(body.glossaryText || '').slice(0, 4000);
@@ -179,7 +180,7 @@ export function createProjectsRouter(db) {
     }
     const rightsType = ALLOWED_RIGHTS_TYPES.includes(body.project?.rights_type) ? body.project.rights_type : 'personal_study';
     const duration = Math.max(Number(body.project?.duration || 0), Number(cues.at(-1)?.end || 60));
-    const targetLang = VALID_LANG_CODES.has(body.project?.target_lang) ? body.project.target_lang : 'ko';
+    const targetLang = normalizeBcp47(body.project?.target_lang, 'ko');
 
     const cfg = getServerConfig();
     const { jobsDir } = ensureDataDirs(cfg.dataDir);
@@ -223,23 +224,24 @@ export function createProjectsRouter(db) {
     if (!row) return;
     db.prepare(`UPDATE projects SET last_opened_at = datetime('now') WHERE id = ?`).run(row.id);
 
-    const uiLang = String(req.query.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
+    const uiLang = String(req.query.lang || row.target_lang || 'en').startsWith('ko') ? 'ko' : 'en';
+    const effectiveTargetLang = normalizeBcp47(row.target_lang || uiLang || 'ko', 'ko');
     const meta = readJsonSafe(path.join(row.work_dir, 'meta.json'), {
       title: row.title,
       channel: row.channel,
       duration: row.duration,
       sourceLang: row.source_lang,
-      targetLang: row.target_lang,
+      targetLang: effectiveTargetLang,
     });
     const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    const cues = normalizeCueIds(Array.isArray(subs?.cues) ? subs.cues : []);
+    const cues = normalizeCueIds(Array.isArray(subs?.cues) ? subs.cues : [], { targetLang: effectiveTargetLang });
     const outlinePath = path.join(row.work_dir, 'outline.txt');
     const outlineText = fs.existsSync(outlinePath) ? fs.readFileSync(outlinePath, 'utf8') : '';
-    const readerDoc = buildReaderDocument({ project: row, meta, cues, outlineText, targetLang: row.target_lang || uiLang });
+    const readerDoc = buildReaderDocument({ project: row, meta, cues, outlineText, targetLang: effectiveTargetLang });
     const notes = listProjectNotes(db, row.id);
     const quality = readJsonSafe(path.join(row.work_dir, 'quality_report.json'), null);
-    const coverage = computeTranslationCoverage(cues, row.target_lang || 'ko');
-    const hasSummary = Boolean(readSavedSummary({ project: row, cues, uiLang }));
+    const coverage = computeTranslationCoverage(cues, effectiveTargetLang);
+    const hasSummary = Boolean(readSavedSummary({ project: row, cues, uiLang: effectiveTargetLang }));
 
     let stageTimings = {};
     try { stageTimings = JSON.parse(row.stage_timings_json || '{}'); } catch {}
@@ -356,9 +358,9 @@ export function createProjectsRouter(db) {
   router.get('/:id/summary', (req, res) => {
     const row = loadProject(req, res);
     if (!row) return;
-    const uiLang = String(req.query.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
+    const summaryLang = normalizeBcp47(row.target_lang || req.query.lang || 'ko', 'ko');
     const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
-    const summary = readSavedSummary({ project: row, cues: subs?.cues || [], uiLang });
+    const summary = readSavedSummary({ project: row, cues: subs?.cues || [], uiLang: summaryLang });
     res.json({ summary });
   });
 
@@ -389,12 +391,13 @@ export function createProjectsRouter(db) {
       allowPartial: Boolean(req.body?.allowPartial),
     });
     if (!out.ok) return res.status(400).json({ error: out.error, report: out.report });
-    fs.writeFileSync(subsPath, JSON.stringify({ ...subs, cues: out.cues }, null, 1), 'utf8');
-    fs.writeFileSync(path.join(row.work_dir, 'subtitles.srt'), cuesToSrt(out.cues, row.subtitle_style || 'koen'), 'utf8');
-    fs.writeFileSync(path.join(row.work_dir, 'subtitles.vtt'), cuesToVtt(out.cues, row.subtitle_style || 'koen'), 'utf8');
-    fs.writeFileSync(path.join(row.work_dir, 'subtitles.ass'), cuesToAss(out.cues, { title: row.title, style: row.subtitle_style || 'koen' }), 'utf8');
-    db.prepare(`UPDATE projects SET target_lang = ?, updated_at = datetime('now') WHERE id = ?`).run(targetLang, row.id);
-    res.json({ ok: true, ...out.report });
+    const normLang = out.targetLang || normalizeBcp47(targetLang, 'ko');
+    fs.writeFileSync(subsPath, JSON.stringify({ ...subs, targetLang: normLang, cues: out.cues }, null, 1), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.srt'), cuesToSrt(out.cues, row.subtitle_style || 'koen', normLang), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.vtt'), cuesToVtt(out.cues, row.subtitle_style || 'koen', normLang), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.ass'), cuesToAss(out.cues, { title: row.title, style: row.subtitle_style || 'koen', targetLang: normLang }), 'utf8');
+    db.prepare(`UPDATE projects SET target_lang = ?, updated_at = datetime('now') WHERE id = ?`).run(normLang, row.id);
+    res.json({ ok: true, targetLang: normLang, ...out.report });
   });
 
   // Notes CRUD
@@ -458,11 +461,19 @@ export function createProjectsRouter(db) {
     if (!subs || !Array.isArray(subs.cues) || !Number.isInteger(idx) || idx < 0 || idx >= subs.cues.length) {
       return res.status(404).json({ error: 'Cue not found.' });
     }
-    const newKo = String(req.body?.ko ?? subs.cues[idx].ko).slice(0, 400);
-    subs.cues[idx] = { ...subs.cues[idx], ko: newKo };
+    const effLang = normalizeBcp47(row.target_lang || 'ko', 'ko');
+    const newTarget = String(req.body?.target ?? req.body?.ko ?? subs.cues[idx].target ?? subs.cues[idx].ko ?? '').slice(0, 400);
+    const translations = { ...(subs.cues[idx].translations || {}), [effLang]: newTarget };
+    subs.cues[idx] = {
+      ...subs.cues[idx],
+      target: newTarget,
+      targetLang: effLang,
+      translations,
+      ...(isKoLang(effLang) ? { ko: newTarget } : {}),
+    };
     fs.writeFileSync(subsPath, JSON.stringify(subs, null, 1), 'utf8');
-    fs.writeFileSync(path.join(row.work_dir, 'subtitles.srt'), cuesToSrt(subs.cues, row.subtitle_style), 'utf8');
-    fs.writeFileSync(path.join(row.work_dir, 'subtitles.vtt'), cuesToVtt(subs.cues, row.subtitle_style), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.srt'), cuesToSrt(subs.cues, row.subtitle_style, effLang), 'utf8');
+    fs.writeFileSync(path.join(row.work_dir, 'subtitles.vtt'), cuesToVtt(subs.cues, row.subtitle_style, effLang), 'utf8');
     res.json({ ok: true, cue: subs.cues[idx] });
   });
 
@@ -522,7 +533,7 @@ export function createProjectsRouter(db) {
     if (!['16:9', '9:16'].includes(aspect)) {
       return res.status(400).json({ error: 'aspect must be 16:9 or 9:16.' });
     }
-    const lang = String(req.body?.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
+    const lang = normalizeBcp47(row.target_lang || req.body?.lang || 'ko', 'ko');
     try {
       void enqueueBurnExport(db, row.id, { aspect, lang }).catch(() => {});
       res.status(202).json({ ok: true, status: 'queued' });
@@ -574,28 +585,29 @@ export function createProjectsRouter(db) {
     const row = loadProject(req, res);
     if (!row) return;
     const format = String(req.params.format || '').toLowerCase();
-    const uiLang = String(req.query.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
+    const uiLang = String(req.query.lang || row.target_lang || 'en').startsWith('ko') ? 'ko' : 'en';
+    const effTargetLang = normalizeBcp47(row.target_lang || uiLang || 'ko', 'ko');
     const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [], meta: {} });
     const cues = subs?.cues || [];
     const outlinePath = path.join(row.work_dir, 'outline.txt');
     const outlineText = fs.existsSync(outlinePath) ? fs.readFileSync(outlinePath, 'utf8') : '';
-    const doc = buildReaderDocument({ project: row, meta: subs.meta, cues, outlineText, targetLang: row.target_lang || uiLang });
+    const doc = buildReaderDocument({ project: row, meta: subs.meta, cues, outlineText, targetLang: effTargetLang });
     const notes = listProjectNotes(db, row.id);
 
     if (format === 'srt') {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${row.id}.srt"`);
-      return res.send(cuesToSrt(cues, row.subtitle_style));
+      return res.send(cuesToSrt(cues, row.subtitle_style, effTargetLang));
     }
     if (format === 'vtt') {
       res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${row.id}.vtt"`);
-      return res.send(cuesToVtt(cues, row.subtitle_style));
+      return res.send(cuesToVtt(cues, row.subtitle_style, effTargetLang));
     }
     if (format === 'ass') {
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${row.id}.ass"`);
-      return res.send(cuesToAss(cues, { title: row.title, style: row.subtitle_style }));
+      return res.send(cuesToAss(cues, { title: row.title, style: row.subtitle_style, targetLang: effTargetLang }));
     }
     if (format === 'md') {
       res.setHeader('Content-Type', 'text/markdown; charset=utf-8');

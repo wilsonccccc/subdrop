@@ -491,29 +491,33 @@ export async function runProjectPipeline(db, projectId, {
     // Build deterministic timed cues (source lines ready for the user's Claude to translate via save_translation)
     const srcLang = String(meta.sourceLang || project.source_lang || 'en').toLowerCase();
     const isSourceKo = srcLang.startsWith('ko');
+    const projTargetLang = project.target_lang || 'ko';
     const rawCues = sentences.map((s, idx) => {
       const txt = String(s.text || s.en || s.ko || '').replace(/\s+/g, ' ').trim();
       return {
         id: idx,
         start: Number(s.start || 0),
         end: Number(s.end || Number(s.start || 0) + 2),
+        source: txt,
+        target: '',
+        targetLang: projTargetLang,
         en: isSourceKo ? '' : txt,
         ko: isSourceKo ? txt : '',
         si: s.si ?? idx,
       };
     });
     const audit = normalizeAndAuditCues(rawCues, {
-      targetLang: project.target_lang || 'ko',
+      targetLang: projTargetLang,
       sourceLang: meta.sourceLang || 'auto',
       customGlossary: project.glossary_text || '',
     });
-    const cues = normalizeCueIds(rawCues);
+    const cues = normalizeCueIds(rawCues, { targetLang: projTargetLang });
 
     fs.writeFileSync(path.join(workDir, 'subs.json'), JSON.stringify({ id: projectId, meta, cues }, null, 1), 'utf8');
     fs.writeFileSync(path.join(workDir, 'quality_report.json'), JSON.stringify(audit, null, 1), 'utf8');
-    fs.writeFileSync(path.join(workDir, 'subtitles.srt'), cuesToSrt(cues, project.subtitle_style || 'koen'), 'utf8');
-    fs.writeFileSync(path.join(workDir, 'subtitles.vtt'), cuesToVtt(cues, project.subtitle_style || 'koen'), 'utf8');
-    fs.writeFileSync(path.join(workDir, 'subtitles.ass'), cuesToAss(cues, { title: meta.title || project.title, style: project.subtitle_style || 'koen' }), 'utf8');
+    fs.writeFileSync(path.join(workDir, 'subtitles.srt'), cuesToSrt(cues, project.subtitle_style || 'koen', projTargetLang), 'utf8');
+    fs.writeFileSync(path.join(workDir, 'subtitles.vtt'), cuesToVtt(cues, project.subtitle_style || 'koen', projTargetLang), 'utf8');
+    fs.writeFileSync(path.join(workDir, 'subtitles.ass'), cuesToAss(cues, { title: meta.title || project.title, style: project.subtitle_style || 'koen', targetLang: projTargetLang }), 'utf8');
 
     const latestRow = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
     const readerDoc = buildReaderDocument({
@@ -521,7 +525,7 @@ export async function runProjectPipeline(db, projectId, {
       meta,
       cues,
       outlineText: '',
-      targetLang: project.target_lang || 'ko',
+      targetLang: projTargetLang,
     });
 
     stageTimings.totalSec = Number(((Date.now() - tAll) / 1000).toFixed(2));

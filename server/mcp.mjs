@@ -35,13 +35,13 @@ export function createSubdropMcpServer(customDb) {
     tools: [
       {
         name: 'get_video',
-        description: 'Deterministically fetch a public URL or local media file and extract timed transcript cues (YouTube captions or local Whisper). No AI translation inside — call get_transcript and save_translation next.',
+        description: 'Deterministically fetch a public URL or local media file and extract timed transcript cues (YouTube captions or local Whisper). Accepts any BCP-47 targetLang (e.g. ko, ja, zh-Hans, es, fr, de, vi, ar, he). No AI translation inside — call get_transcript and save_translation next.',
         inputSchema: {
           type: 'object',
           properties: {
             urlOrPath: { type: 'string' },
             outDir: { type: 'string' },
-            targetLang: { type: 'string' },
+            targetLang: { type: 'string', description: 'Any BCP-47 language tag (e.g. ko, ja, es, zh-Hans, ar).' },
             sourceLang: { type: 'string' },
             rightsType: { type: 'string', enum: ['own', 'licensed', 'personal_study'] },
             mock: { type: 'boolean' },
@@ -63,12 +63,12 @@ export function createSubdropMcpServer(customDb) {
       },
       {
         name: 'save_translation',
-        description: 'Save translated cue lines back into subdrop. Deterministically validates every cue id and alignment count before saving and regenerating SRT/VTT/ASS.',
+        description: 'Save translated cue lines back into subdrop for ANY BCP-47 targetLang (ja, zh-Hans, es, vi, de, fr, ar, he, ko, en, ...). Deterministically validates every cue id and alignment count before saving and regenerating SRT/VTT/ASS.',
         inputSchema: {
           type: 'object',
           properties: {
             projectId: { type: 'string' },
-            targetLang: { type: 'string' },
+            targetLang: { type: 'string', description: 'Any BCP-47 language tag (e.g. ko, ja, es, zh-Hans, fr, de, vi, ar, he).' },
             allowPartial: { type: 'boolean' },
             items: {
               type: 'array',
@@ -87,12 +87,12 @@ export function createSubdropMcpServer(customDb) {
       },
       {
         name: 'save_summary',
-        description: 'Save structured, timestamp-grounded summary and chapters into subdrop (updates summary JSON and reader outline).',
+        description: 'Save structured, timestamp-grounded summary and chapters into subdrop in any BCP-47 language (updates summary JSON and reader outline).',
         inputSchema: {
           type: 'object',
           properties: {
             projectId: { type: 'string' },
-            uiLang: { type: 'string', enum: ['ko', 'en'] },
+            uiLang: { type: 'string', description: 'Any BCP-47 language tag matching the summary language (e.g. ko, ja, es, ar, en).' },
             threeLines: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start'] } },
             keyPoints: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['text', 'start'] } },
             chapters: { type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, summary: { type: 'string' }, start: { type: 'number' }, end: { type: 'number' } }, required: ['title', 'start'] } },
@@ -166,7 +166,7 @@ export function createSubdropMcpServer(customDb) {
           db,
         });
       } else if (name === 'get_transcript') {
-        data = getTranscript({ projectId: String(args.projectId || ''), format: args.format || 'json', db });
+        data = getTranscript({ projectId: String(args.projectId || ''), format: args.format || 'json', targetLang: args.targetLang ? String(args.targetLang) : undefined, db });
       } else if (name === 'save_translation') {
         data = saveTranslation({
           projectId: String(args.projectId || ''),

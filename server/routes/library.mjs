@@ -6,17 +6,17 @@ import multer from 'multer';
 import {
   ALLOWED_MEDIA_EXTS,
   ALLOWED_RIGHTS_TYPES,
-  SUPPORTED_TARGET_LANGS,
   ensureDataDirs,
   getServerConfig,
 } from '../config.mjs';
+import { normalizeBcp47 } from '../engine/validate.mjs';
 import { safeJoin, sanitizePublicProject } from '../security.mjs';
 import { enqueueProjectPipeline, execCmd, fetchSourceMetadata } from '../engine/pipeline.mjs';
 import { getDueReviews, recordReviewResult } from '../engine/review.mjs';
 import { resolveSourceInput } from '../engine/sources.mjs';
 import { buildSourceAttribution, listAllExpressions, searchLibrary } from '../engine/study.mjs';
 
-const VALID_LANG_CODES = new Set(SUPPORTED_TARGET_LANGS.map((l) => l.code));
+// Accepts any valid BCP-47 targetLang via normalizeBcp47
 
 export function createLibraryRouter(db) {
   const router = express.Router();
@@ -106,7 +106,7 @@ export function createLibraryRouter(db) {
     if (!ALLOWED_RIGHTS_TYPES.includes(rightsType)) {
       return res.status(400).json({ error: 'Please select a rights option before queuing.' });
     }
-    const targetLang = VALID_LANG_CODES.has(req.body?.targetLang) ? req.body.targetLang : 'ko';
+    const targetLang = normalizeBcp47(req.body?.targetLang, 'ko');
     const sourceLang = typeof req.body?.sourceLang === 'string' && /^[a-z-]{2,10}$/i.test(req.body.sourceLang) ? req.body.sourceLang : 'auto';
     const subtitleStyle = req.body?.subtitleStyle === 'ko' ? 'ko' : 'koen';
     const batchId = `batch_${crypto.randomBytes(4).toString('hex')}`;
@@ -172,7 +172,7 @@ export function createLibraryRouter(db) {
     if (!ALLOWED_RIGHTS_TYPES.includes(rightsType)) {
       return res.status(400).json({ error: 'Please select a rights option for bulk import.' });
     }
-    const targetLang = VALID_LANG_CODES.has(req.body?.targetLang) ? req.body.targetLang : 'ko';
+    const targetLang = normalizeBcp47(req.body?.targetLang, 'ko');
     const sourceLang = typeof req.body?.sourceLang === 'string' && /^[a-z-]{2,10}$/i.test(req.body.sourceLang) ? req.body.sourceLang : 'auto';
     const subtitleStyle = req.body?.subtitleStyle === 'ko' ? 'ko' : 'koen';
 
@@ -232,7 +232,7 @@ export function createLibraryRouter(db) {
         return res.status(400).json({ error: 'Please select a rights option before uploading.' });
       }
 
-      const targetLang = VALID_LANG_CODES.has(req.body?.targetLang) ? req.body.targetLang : 'ko';
+      const targetLang = normalizeBcp47(req.body?.targetLang, 'ko');
       const sourceLang = typeof req.body?.sourceLang === 'string' && /^[a-z-]{2,10}$/i.test(req.body.sourceLang)
         ? req.body.sourceLang
         : 'auto';

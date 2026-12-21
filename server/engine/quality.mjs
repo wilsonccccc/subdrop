@@ -8,10 +8,24 @@ export const LANG_META = {
 
 export function getLangInfo(code = 'ko') {
   const raw = String(code || 'ko').trim().toLowerCase();
-  if (!raw || raw === 'ko') return LANG_META.ko;
-  if (raw === 'zh' || raw === 'zh-cn' || raw === 'zh-hans' || raw.startsWith('zh-hans')) return LANG_META['zh-Hans'];
+  if (!raw || raw === 'ko' || raw.startsWith('ko-')) return LANG_META.ko;
+  if (raw === 'zh' || raw === 'zh-cn' || raw === 'zh-hans' || raw.startsWith('zh-')) {
+    return LANG_META['zh-Hans'];
+  }
   const base = raw.split(/[-_]/)[0];
-  return LANG_META[raw] || LANG_META[base] || LANG_META.ko;
+  if (LANG_META[raw]) return LANG_META[raw];
+  if (LANG_META[base]) return LANG_META[base];
+  // Neutral fallback for any BCP-47 language (e.g., ar, he, th, uk, pl, it, tr, ru, hi)
+  const isCjk = /^(ja|zh|yue)(?:[-_]|$)/.test(raw);
+  return {
+    code: raw,
+    nameEn: raw,
+    nameKo: raw,
+    native: raw,
+    maxCharsPerLine: isCjk ? 20 : 42,
+    minDur: 1.2,
+    maxDur: 6.5,
+  };
 }
 
 export function formatDurationHms(sec = 0) {

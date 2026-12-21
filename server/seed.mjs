@@ -88,7 +88,7 @@ export function bootstrapDemoData(db, customDataDir) {
       { text: '이번에는 머물기 위해 돌아가니까요.', start: 58.1, end: 61.5 },
       { text: '이 단계는 지금부터 2028년까지입니다.', start: 34.8, end: 36.4 },
     ],
-    actionItems: [{ text: '내 노트에서 저장한 표현 2개를 SM-2 오늘 복습으로 연습해 보세요.', start: 53.5, end: 56.9 }],
+    actionItems: [{ text: '읽기 화면에서 궁금한 문장을 눌러 내 노트에 저장해 보세요.', start: 53.5, end: 56.9 }],
   }, { cues, duration: meta.duration || 66.8, uiLang: 'ko' });
   if (sumKo.ok) fs.writeFileSync(path.join(workDir, 'summary_ko.json'), JSON.stringify(sumKo.summary, null, 1), 'utf8');
   const sumEn = validateAndBuildSummary({
@@ -103,11 +103,11 @@ export function bootstrapDemoData(db, customDataDir) {
       { text: 'because this time we are going back to stay.', start: 58.1, end: 61.5 },
       { text: 'that goes from now to 2028.', start: 34.8, end: 36.4 },
     ],
-    actionItems: [{ text: 'Review the 2 saved expressions under My videos → Daily review.', start: 53.5, end: 56.9 }],
+    actionItems: [{ text: 'Click any sentence while reading to save a highlight or phrase to My notes.', start: 53.5, end: 56.9 }],
   }, { cues, duration: meta.duration || 66.8, uiLang: 'en' });
   if (sumEn.ok) fs.writeFileSync(path.join(workDir, 'summary_en.json'), JSON.stringify(sumEn.summary, null, 1), 'utf8');
 
-  // Seed two study notes demonstrating highlights, memos, and saved expressions
+  // Seed one highlight/memo demo note with NO review phrase so fresh installs start with 0 reviews due (R10 #13).
   upsertStudyNote(db, {
     projectId: SAMPLE_PROJECT_ID,
     cueIndex: 11,
@@ -115,22 +115,10 @@ export function bootstrapDemoData(db, customDataDir) {
     endSec: 29.02,
     highlightColor: 'yellow',
     memo: 'Phase 1 goal = reliable access before scaling.',
-    phraseSrc: 'getting to the moon reliably',
-    phraseDst: '달에 안정적으로 도달하는 것',
+    phraseSrc: '',
+    phraseDst: '',
     sourceText: 'Phase 1 is all about getting to the moon reliably.',
     targetText: '1단계의 핵심은 달에 안정적으로 가는 겁니다.',
-  });
-  upsertStudyNote(db, {
-    projectId: SAMPLE_PROJECT_ID,
-    cueIndex: 23,
-    startSec: 53.5,
-    endSec: 56.94,
-    highlightColor: 'mint',
-    memo: '',
-    phraseSrc: 'enduring presence',
-    phraseDst: '오래 머물 터전 / 지속적 상주',
-    sourceText: 'and begin establishing that enduring presence on the lunar surface',
-    targetText: '달 표면에 오래 머물 터전인 달 기지를 세우기 시작할 겁니다.',
   });
 
   return true;

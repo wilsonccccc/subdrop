@@ -1,7 +1,7 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Maximize2, Minimize2, Pause, Play, Repeat } from 'lucide-react';
 import { Dict } from '../i18n';
-import { extractYoutubeIdClient, formatDuration } from '../lib/format';
+import { extractYoutubeIdClient, formatDuration, getCueDisplaySource, getCueDisplayTarget, isRtlLangCode } from '../lib/format';
 import { mediaUrlWithToken } from '../lib/api';
 
 export interface VideoStageHandle {
@@ -17,6 +17,10 @@ export interface VideoStageHandle {
 export interface CueItem {
   start: number;
   end: number;
+  source?: string;
+  target?: string;
+  targetLang?: string;
+  translations?: Record<string, string>;
   ko: string;
   en: string;
   pending?: boolean;
@@ -43,6 +47,7 @@ interface VideoStageProps {
   loopEnabled: boolean;
   rate: number;
   displayMode: 'both' | 'ko' | 'en';
+  targetLang?: string;
   dict: Dict;
   onTimeUpdate: (t: number) => void;
   onPlayStateChange: (playing: boolean) => void;
@@ -273,16 +278,20 @@ export const VideoStage = React.forwardRef<VideoStageHandle, VideoStageProps>(fu
           )}
         </div>
 
-        {/* Dedicated 2-line KO/EN caption band strictly BELOW the player */}
+        {/* Dedicated 2-line translated/original caption band strictly BELOW the player */}
         <div className="sd-caption-band" aria-live="polite" data-testid="caption-band">
-          {displayMode !== 'en' && (
-            <div className="ko" data-testid="caption-ko">
-              {currentCue?.ko ? currentCue.ko.replace(/\n/g, ' ') : (currentCue?.pending ? '...' : '\u00A0')}
-            </div>
-          )}
+          {displayMode !== 'en' && (() => {
+            const dst = getCueDisplayTarget(currentCue, props.targetLang);
+            const rtl = isRtlLangCode(props.targetLang || currentCue?.targetLang);
+            return (
+              <div className="ko" data-testid="caption-ko" dir={rtl ? 'rtl' : undefined}>
+                {dst || (currentCue?.pending ? '...' : '\u00A0')}
+              </div>
+            );
+          })()}
           {displayMode !== 'ko' && (
             <div className="en" data-testid="caption-en">
-              {currentCue?.en ? currentCue.en.replace(/\n/g, ' ') : '\u00A0'}
+              {getCueDisplaySource(currentCue) || '\u00A0'}
             </div>
           )}
         </div>

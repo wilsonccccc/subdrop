@@ -13,7 +13,7 @@ interface GroundedItem {
   end: number;
   grounded?: boolean;
   mismatchedNumbers?: string[];
-  evidence?: { start: number; ko: string; en: string }[];
+  evidence?: { start: number; target?: string; source?: string; ko: string; en: string }[];
 }
 
 export interface SummaryDoc {
@@ -94,7 +94,7 @@ export function StudySummary({ projectId, dict, lang, onSeek, onToast }: StudySu
                         {it.evidence.map((ev, k) => (
                           <div key={k} style={{ marginBottom: 4 }}>
                             <span className="mono" style={{ fontSize: 11, marginRight: 6 }}>[{formatDuration(ev.start)}]</span>
-                            {lang === 'en' ? (ev.en || ev.ko) : (ev.ko || ev.en)}
+                            {ev.target || (lang === 'en' ? (ev.en || ev.ko) : (ev.ko || ev.en))}
                           </div>
                         ))}
                       </div>

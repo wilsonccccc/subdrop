@@ -12,11 +12,12 @@ after(() => { try { fs.rmSync(_TEST_DATA_DIR, { recursive: true, force: true });
 import { resolveSourceInput, buildAudioFormatSelector, buildVideoFormatSelector } from '../server/engine/sources.mjs';
 import { pickBestSubtitleTrack, parseYoutubeJson3ToSentences, parseVttToSentences } from '../server/engine/captions.mjs';
 import { enforceTwoLineLayout, ensureKoreanSentencePunctuation, formatDurationHms, isDanglingCueEnding, normalizeAndAuditCues } from '../server/engine/quality.mjs';
-import { buildReaderDocument, ensureChapterFullCoverage, formatReaderMarkdown } from '../server/engine/documents.mjs';
+import { buildReaderDocument, cuesToAss, cuesToSrt, cuesToVtt, ensureChapterFullCoverage, formatDocumentExportHtml, formatReaderMarkdown } from '../server/engine/documents.mjs';
 import { buildCaptionConcatManifest } from '../server/engine/caption-export.mjs';
 import { buildSourceAttribution } from '../server/engine/study.mjs';
+import { getDueReviews } from '../server/engine/review.mjs';
 import { runMcpSetup } from '../server/engine/setup.mjs';
-import { computeTranslationCoverage, validateAndApplyTranslation, validateAndBuildSummary } from '../server/engine/validate.mjs';
+import { computeTranslationCoverage, isRtlLang, normalizeBcp47, validateAndApplyTranslation, validateAndBuildSummary } from '../server/engine/validate.mjs';
 import { createDb } from '../server/db.mjs';
 import { bootstrapDemoData } from '../server/seed.mjs';
 import { getTranscript, listLibrary, saveNote, saveSummary, saveTranslation } from '../server/sdk.mjs';
@@ -188,6 +189,7 @@ test('R9 kordoc core: deterministic save_translation alignment, save_summary, sa
   const db = createDb(path.join(dir, 'subdrop.sqlite'));
   try {
     bootstrapDemoData(db, dir);
+    assert.equal(getDueReviews(db).dueCount, 0);
     const lib = listLibrary({ db });
     assert.ok(lib.some((x) => x.id === 'nasa-moon-base' && x.translatedPct === 100));
 
@@ -271,4 +273,62 @@ test('R9 zero AI SDKs / zero in-app LLM files remain on main', () => {
   assert.equal(fs.existsSync(path.resolve('server/engine/providers')), false);
   assert.equal(fs.existsSync(path.resolve('server/engine/motion-plan.mjs')), false);
   assert.equal(fs.existsSync(path.resolve('src/components/MotionMixPanel.tsx')), false);
+});
+
+test('R10 any BCP-47 targetLang: ja/es/ar/he/zh-Hans/pt-BR, no ko leakage, Korean punct only for ko, RTL export', () => {
+  assert.equal(normalizeBcp47('pt_br'), 'pt-BR');
+  assert.equal(normalizeBcp47('zh-hans'), 'zh-Hans');
+  assert.equal(isRtlLang('ar'), true);
+  assert.equal(isRtlLang('he-IL'), true);
+  assert.equal(isRtlLang('ja'), false);
+
+  const raw = [
+    { start: 0, end: 3, en: 'Hello moon.', ko: '' },
+    { start: 3, end: 6, en: 'Phase 1 runs to 2028.', ko: '' },
+  ];
+  // Invalid BCP-47 (path traversal) rejected
+  assert.equal(validateAndApplyTranslation(raw, [{ id: 0, text: 'x' }, { id: 1, text: 'y' }], { targetLang: '../evil' }).ok, false);
+
+  // Japanese translation must NOT populate `ko`, must NOT add Korean periods, and reports 100% for ja / 0% for fr
+  const ja = validateAndApplyTranslation(raw, [
+    { id: 0, text: 'こんにちは月' },
+    { id: 1, text: 'フェーズ1は2028年までです' },
+  ], { targetLang: 'ja' });
+  assert.equal(ja.ok, true);
+  assert.equal(ja.report.coveragePct, 100);
+  assert.equal(ja.cues[0].ko, '');
+  assert.equal(ja.cues[0].translations.ja, 'こんにちは月');
+  assert.equal(ja.cues[0].target, 'こんにちは月');
+  assert.equal(computeTranslationCoverage(ja.cues, 'ja').pct, 100);
+  assert.equal(computeTranslationCoverage(ja.cues, 'fr').pct, 0);
+  assert.ok(cuesToSrt(ja.cues, 'koen', 'ja').includes('こんにちは月'));
+  assert.ok(cuesToVtt(ja.cues, 'koen', 'ja').includes('2028年'));
+  // Ensure wrapped CJK lines flatten without inserting stray spaces
+  assert.ok(!cuesToSrt([{ start: 0, end: 2, source: 'test', target: '信じ始め\nるときです。', targetLang: 'ja' }], 'koen', 'ja').includes('信じ始め るとき'));
+
+  // Arabic (RTL) sets dir="rtl" in HTML export and RLE/PDF embedding in ASS
+  const ar = validateAndApplyTranslation(raw, [
+    { id: 0, text: 'مرحبا بالقمر' },
+    { id: 1, text: 'المرحلة 1 تستمر حتى 2028' },
+  ], { targetLang: 'ar' });
+  assert.equal(ar.ok, true);
+  assert.equal(ar.cues[0].ko, '');
+  const arDoc = buildReaderDocument({ project: { title: 'NASA', target_lang: 'ar', status: 'completed' }, meta: { duration: 6 }, cues: ar.cues, outlineText: '', targetLang: 'ar' });
+  assert.equal(arDoc.paragraphs[0].rtl, true);
+  const arHtml = formatDocumentExportHtml({ project: { title: 'NASA', target_lang: 'ar' }, doc: arDoc, uiLang: 'en' });
+  assert.ok(arHtml.includes('dir="rtl"'));
+  const arAss = cuesToAss(ar.cues, { title: 'NASA', style: 'koen', targetLang: 'ar' });
+  assert.ok(arAss.includes('\u202Bمرحبا بالقمر\u202C'));
+
+  // Summary accepts any BCP-47 language tag (writes summary_ja.json / summary_es.json cleanly)
+  const jaSum = validateAndBuildSummary({ threeLines: [{ text: '2028年までです。', start: 3, end: 6 }] }, { cues: ja.cues, duration: 6, uiLang: 'ja' });
+  assert.equal(jaSum.ok, true);
+  assert.equal(jaSum.lang, 'ja');
+
+  // Korean-only punctuation still applies when targetLang=ko
+  const ko = validateAndApplyTranslation(raw, [
+    { id: 0, text: '달에 갑니다' },
+    { id: 1, text: '2028년까지입니다' },
+  ], { targetLang: 'ko' });
+  assert.equal(ko.cues[0].ko, '달에 갑니다.');
 });

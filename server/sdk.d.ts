@@ -20,7 +20,7 @@ export interface ProcessVideoResult {
 }
 
 export function processVideo(options: ProcessVideoOptions): Promise<ProcessVideoResult>;
-export function getTranscript(options: { projectId: string; format?: 'json' | 'srt' | 'vtt' | 'ass' | 'txt' }): unknown;
+export function getTranscript(options: { projectId: string; format?: 'json' | 'srt' | 'vtt' | 'ass' | 'txt'; targetLang?: string }): unknown;
 export function saveTranslation(options: { projectId: string; targetLang?: string; allowPartial?: boolean; items: { id: number; text: string }[] }): unknown;
 export function saveSummary(options: { projectId: string; uiLang?: string; threeLines: unknown[]; keyPoints?: unknown[]; chapters?: unknown[]; quotes?: unknown[]; actionItems?: unknown[] }): unknown;
 export function saveNote(options: { projectId: string; cueIndex?: number; startSec?: number; endSec?: number; highlightColor?: string; memo?: string; phraseSrc?: string; phraseDst?: string; sourceText?: string; targetText?: string }): unknown;

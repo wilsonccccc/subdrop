@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Copy, Download, Lock, Music, Sparkles, Subtitles } from 'lucide-react';
+import { Copy, Download, Lock, Music, Subtitles } from 'lucide-react';
 import { Dict, UiLang } from '../i18n';
 import { apiFetch, downloadWithToken, getSessionToken, isStaticDemoMode } from '../lib/api';
-import { formatDuration } from '../lib/format';
+import { formatDuration, TARGET_LANG_OPTIONS } from '../lib/format';
 import { CueItem, VideoStage, VideoStageHandle } from '../components/VideoStage';
 import { ShadowingPanel } from '../components/ShadowingPanel';
 import { ParagraphDoc, StudyNoteItem, StudyTranscript } from '../components/StudyTranscript';
@@ -19,6 +19,7 @@ interface ProjectMeta {
   source_kind: string;
   duration: number;
   rights_type: string;
+  target_lang?: string;
   attribution: string;
   sub_source: string;
   status: string;
@@ -57,6 +58,7 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
   const [summary3, setSummary3] = useState<{ text: string; start: number }[]>([]);
   const [tab, setTab] = useState<'read' | 'summary' | 'notes'>('read');
   const [displayMode, setDisplayMode] = useState<'both' | 'ko' | 'en'>('both');
+  const [promptTargetLang, setPromptTargetLang] = useState<string>(lang === 'ko' ? 'ko' : 'en');
   const [currentTime, setCurrentTime] = useState(0);
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [loopRange, setLoopRange] = useState<[number, number] | null>(null);
@@ -77,6 +79,7 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
     try {
       const data = await apiFetch<ProjectBundle>(`/api/projects/${projectId}?lang=${lang}`);
       setBundle(data);
+      if (data?.project?.target_lang) setPromptTargetLang(data.project.target_lang);
       setErrorText('');
       const sum = await apiFetch<{ summary: SummaryDoc | null }>(`/api/projects/${projectId}/summary?lang=${lang}`).catch(() => null);
       if (sum?.summary?.threeLines) {
@@ -206,7 +209,10 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
   const p = bundle.project;
   const canExport = p.rights_type !== 'personal_study' && !isStaticDemoMode();
   const needsClaude = p.status === 'completed' && ((p.coverage && p.coverage.pct < 100) || p.hasSummary === false);
-  const claudePrompt = dict.claude.translatePrompt.replace('{id}', p.id);
+  const chosenTarget = (promptTargetLang || p.target_lang || (lang === 'ko' ? 'ko' : 'en')).trim();
+  const claudePrompt = dict.claude.translatePrompt
+    .replace('{id}', p.id)
+    .replace('{lang}', chosenTarget);
 
   const handleCopyPrompt = async (txt: string) => {
     try {
@@ -276,6 +282,7 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
           loopEnabled={loopEnabled}
           rate={rate}
           displayMode={displayMode}
+          targetLang={p.target_lang}
           dict={dict}
           onTimeUpdate={setCurrentTime}
           onPlayStateChange={() => {}}
@@ -325,10 +332,6 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
               <Music size={12} /> MP3
             </button>
           </div>
-          <div style={{ fontSize: 11.5, color: 'var(--faint)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Sparkles size={12} />
-            <span>{dict.claude.motionTip}</span>
-          </div>
         </div>
       </aside>
 
@@ -349,9 +352,27 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
 
         {needsClaude && !isStaticDemoMode() && (
           <div className="sd-card" data-testid="claude-prompt-banner" style={{ marginBottom: 14, padding: '10px 14px', background: 'var(--accent-soft)', borderColor: 'rgba(255,90,54,0.28)', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-            <div style={{ flex: 1, minWidth: 200 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)', marginBottom: 2 }}>
-                {dict.claude.untranslatedHeading} ({p.coverage?.pct ?? 0}%)
+            <div style={{ flex: 1, minWidth: 220, display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent)' }}>
+                  {dict.claude.untranslatedHeading} ({p.coverage?.pct ?? 0}%)
+                </span>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: 'var(--sub)' }}>
+                  <span>{dict.claude.targetLangLabel}</span>
+                  <input
+                    list="sd-prompt-target-langs"
+                    value={promptTargetLang}
+                    onChange={(e) => setPromptTargetLang(e.target.value)}
+                    placeholder={dict.claude.targetLangPlaceholder}
+                    data-testid="prompt-target-lang"
+                    style={{ width: 112, fontSize: 11.5, padding: '2px 7px', borderRadius: 6, border: '1px solid var(--line)', background: 'var(--card)', color: 'var(--ink)' }}
+                  />
+                  <datalist id="sd-prompt-target-langs">
+                    {TARGET_LANG_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>{opt.label}</option>
+                    ))}
+                  </datalist>
+                </label>
               </div>
               <code className="mono" style={{ fontSize: 11.5, color: 'var(--ink)', overflowWrap: 'anywhere' }}>{claudePrompt}</code>
             </div>
@@ -393,6 +414,7 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
             notes={bundle.notes}
             activeCueIdx={activeCueIdx}
             displayMode={displayMode}
+            targetLang={p.target_lang}
             threeLines={summary3}
             dict={dict}
             lang={lang}
