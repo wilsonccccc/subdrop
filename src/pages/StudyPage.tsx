@@ -208,7 +208,7 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
 
   const p = bundle.project;
   const canExport = p.rights_type !== 'personal_study' && !isStaticDemoMode();
-  const needsClaude = p.status === 'completed' && ((p.coverage && p.coverage.pct < 100) || p.hasSummary === false);
+  const needsClaude = p.status === 'completed' && !!p.coverage && p.coverage.pct < 100;
   const chosenTarget = (promptTargetLang || p.target_lang || (lang === 'ko' ? 'ko' : 'en')).trim();
   const claudePrompt = dict.claude.translatePrompt
     .replace('{id}', p.id)

@@ -22,8 +22,24 @@ If this saved your brain a few rewind loops, toss a ⭐!
 
 ---
 
+## When you'll reach for it
+
+- 🔥 **A big AI interview just dropped, English only.** Don't wait for someone to summarize it. Watch it in your language the same day.
+- 🎙 **Hour-long podcasts and conference talks.** Missed a sentence? Tap it and the video jumps back.
+- 📝 **Quoting for a report or deck.** Original and translation sit line by line, so you can check before you quote.
+- 🧠 **Language practice on the side.** Bilingual lines, highlights, notes and review cards.
+
+### How is this different from auto-translated captions?
+
+- **Auto-translate:** cut mid-sentence, translated chunk by chunk with no context, so technical terms get mangled.
+- **subdrop:** your own Claude **reads the whole video and translates in context**, keeping terms like "chain of thought" intact. Missing lines are caught when saving.
+- **And:** zero extra cost. Your existing Claude or GPT plan, running only on your machine.
+
+---
+
 ## Contents
 
+- [When you'll reach for it](#when-youll-reach-for-it)
 - [Quick Start](#quick-start)
 - [Install & Connect](#install--connect)
 - [Any Language](#any-language)
@@ -68,6 +84,9 @@ Needs **Node.js `22.13+`**, **`ffmpeg`**, **`yt-dlp`**, and your own **Claude or
 ```bash
 # macOS
 brew install ffmpeg yt-dlp
+
+# (Recommended) speech-to-text fallback when YouTube blocks captions
+pip3 install mlx-whisper   # Apple Silicon Mac
 
 # Run straight from GitHub
 npx -y github:woocheol33/subdrop open
@@ -119,6 +138,7 @@ No built-in motion engine. For own or CC/public-domain footage, ask your Claude 
 
 | Test | Result | Notes |
 | --- | --- | --- |
+| Install from GitHub → connect Claude → 11-min AI interview | **`182/182`** lines | YouTube captions blocked → auto Whisper fallback, about **`190 s`** |
 | 15-min English speech (text log) | **`188/188` lines**, `0` missing | ~**`80 s`** with Claude Sonnet |
 | NASA multi-language (`ko`/`ja`/`es`) | All **`26/26` (`100%`)** | `20.2 s` · `19.1 s` · `18.0 s` |
 | Cold start (`bench.mjs`) | **`151 ms`** | Apple M5 Pro |
