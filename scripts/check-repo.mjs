@@ -75,8 +75,8 @@ if (srvJson.version !== pkg.version) {
   errors.push(`Version mismatch: package.json=${pkg.version} vs server.json=${srvJson.version}`);
 }
 
-// 5. Verify no duplicate README-EN/README.en files
-for (const bad of ['README-EN.md', 'README.en.md']) {
+// 5. Verify no duplicate README files (README.md = Korean main, README.en.md = English)
+for (const bad of ['README-EN.md', 'README.ko.md', 'README-KO.md']) {
   if (fs.existsSync(path.join(ROOT, bad))) errors.push(`Duplicate README file present: ${bad}`);
 }
 
