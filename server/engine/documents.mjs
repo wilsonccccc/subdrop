@@ -674,3 +674,53 @@ export function cuesToSrt(cues = [], style = 'koen') {
 export function cuesToVtt(cues = [], style = 'koen') {
   return 'WEBVTT\n\n' + cuesToSrt(cues, style).replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
 }
+
+/**
+ * Generates an editor-ready 2-line bilingual ASS v4+ subtitle file (Premiere, CapCut, Final Cut, Resolve).
+ */
+export function cuesToAss(cues = [], { title = 'subdrop subtitles', style = 'koen', fontName = 'Pretendard' } = {}) {
+  const fmtAss = (sec) => {
+    const cs = Math.max(0, Math.round(Number(sec || 0) * 100));
+    const h = Math.floor(cs / 360000);
+    const m = Math.floor((cs % 360000) / 6000);
+    const s = Math.floor((cs % 6000) / 100);
+    const r = cs % 100;
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(r).padStart(2, '0')}`;
+  };
+  const escAss = (txt) => String(txt || '').replace(/[{}]/g, '').replace(/\r?\n/g, ' ').trim();
+  const safeFont = /^[a-zA-Z0-9\s-]+$/.test(fontName) ? fontName : 'Pretendard';
+  const header = [
+    '[Script Info]',
+    `Title: ${escAss(title).slice(0, 80)}`,
+    'ScriptType: v4.00+',
+    'PlayResX: 1920',
+    'PlayResY: 1080',
+    'WrapStyle: 2',
+    'ScaledBorderAndShadow: yes',
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: Primary,${safeFont},44,&H00FFFFFF,&H00FFFFFF,&H00000000,&HB0121116,-1,0,0,0,100,100,0,0,3,12,0,2,64,64,54,1`,
+    `Style: Secondary,${safeFont},30,&H00DBDFE2,&H00DBDFE2,&H00000000,&HB0121116,0,0,0,0,100,100,0,0,3,10,0,2,64,64,54,1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+  const lines = [];
+  for (const c of Array.isArray(cues) ? cues : []) {
+    const start = fmtAss(c.start);
+    const end = fmtAss(Math.max(Number(c.start || 0) + 0.5, Number(c.end || 0)));
+    const ko = escAss(c.ko);
+    const en = escAss(c.en);
+    if (!ko && !en) continue;
+    if (style === 'ko' || !en) {
+      lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${ko || en}`);
+    } else if (!ko) {
+      lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${en}`);
+    } else {
+      const text = `${ko}\\N{\\rSecondary}${en}`;
+      lines.push(`Dialogue: 0,${start},${end},Primary,,0,0,0,,${text}`);
+    }
+  }
+  return header.concat(lines).join('\n') + '\n';
+}

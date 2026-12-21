@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { Dict, UiLang } from '../i18n';
 import { apiFetch, getSessionToken, isStaticDemoMode } from '../lib/api';
 import { formatDuration } from '../lib/format';
 import { CueItem, VideoStage, VideoStageHandle } from '../components/VideoStage';
+import { ShadowingPanel } from '../components/ShadowingPanel';
 import { ParagraphDoc, StudyNoteItem, StudyTranscript } from '../components/StudyTranscript';
 import { StudySummary, SummaryDoc } from '../components/StudySummary';
 import { StudyNotes } from '../components/StudyNotes';
@@ -63,8 +64,16 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
   const [loopEnabled, setLoopEnabled] = useState(false);
   const [loopRange, setLoopRange] = useState<[number, number] | null>(null);
   const [rate, setRate] = useState(1);
+  const [dueCount, setDueCount] = useState(0);
   const [showDoneToast, setShowDoneToast] = useState(false);
   const [errorText, setErrorText] = useState('');
+
+  useEffect(() => {
+    if (isStaticDemoMode()) return;
+    void apiFetch<{ dueCount: number }>('/api/library/review/due?limit=1')
+      .then((d) => setDueCount(Number(d?.dueCount || 0)))
+      .catch(() => {});
+  }, [projectId, bundle?.notes?.length]);
 
   const loadBundle = async () => {
     try {
@@ -211,6 +220,25 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
           <span className="mono">{formatDuration(p.duration)}</span>
           <span>·</span>
           <span style={{ fontSize: 11.5 }}>{dict.rights[p.rights_type as keyof typeof dict.rights] || p.rights_type}</span>
+          {dueCount > 0 && (
+            <Link
+              to="/library?tab=review"
+              data-testid="review-due-pill"
+              style={{
+                marginLeft: 'auto',
+                fontSize: 11.5,
+                fontWeight: 700,
+                padding: '3px 10px',
+                borderRadius: 99,
+                background: 'var(--accent-soft)',
+                color: 'var(--accent)',
+                textDecoration: 'none',
+                border: '1px solid rgba(255,90,54,0.28)',
+              }}
+            >
+              {lang === 'ko' ? `${dict.library.reviewTab} ${dueCount}${dict.library.reviewDueBanner}` : `${dueCount} ${dict.library.reviewDueBanner}`}
+            </Link>
+          )}
         </div>
         <h1 className="sd-title">{p.title}</h1>
 
@@ -237,6 +265,20 @@ export function StudyPage({ dict, lang, onToast }: StudyPageProps) {
           }}
           onCycleRate={() => setRate((r) => (r === 1 ? 0.75 : r === 0.75 ? 1.25 : 1))}
           onSeekChapter={(sec) => stageRef.current?.seekTo(sec)}
+        />
+
+        <ShadowingPanel
+          projectId={p.id}
+          cue={currentCue}
+          loopEnabled={loopEnabled}
+          rate={rate}
+          dict={dict}
+          onToggleLoop={() => {
+            if (currentCue) setLoopRange([currentCue.start, currentCue.end]);
+            setLoopEnabled((v) => !v);
+          }}
+          onSetRate={setRate}
+          onToast={onToast}
         />
       </aside>
 

@@ -60,6 +60,7 @@
     "packages/react/package.json",
     "packages/react/index.d.ts",
     "packages/react/dist/",
+    "packages/extension/",
     "fixtures/seed_orbital/",
     "fixtures/sample_en.mp4",
     "docs/openapi.yaml",

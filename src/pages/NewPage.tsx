@@ -17,6 +17,9 @@ export function NewPage({ dict, lang, onToast }: NewPageProps) {
   const [mode, setMode] = useState<'url' | 'upload' | 'bulk' | 'import'>('url');
   const [url, setUrl] = useState(params.get('url') || '');
   const [bulkText, setBulkText] = useState('');
+  const [playlistEntries, setPlaylistEntries] = useState<{ id: string; title: string; channel: string; duration: number; url: string }[]>([]);
+  const [playlistSelected, setPlaylistSelected] = useState<Set<string>>(new Set());
+  const [playlistBusy, setPlaylistBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
@@ -81,12 +84,22 @@ export function NewPage({ dict, lang, onToast }: NewPageProps) {
         });
         navigate(`/projects/${res.project.id}`);
       } else if (mode === 'bulk') {
-        const res = await apiFetch<{ created: { id: string }[] }>('/api/library/bulk', {
-          method: 'POST',
-          body: JSON.stringify({ text: bulkText, sourceLang, targetLang, subtitleStyle, rightsType }),
-        });
-        onToast(`${res.created.length} ${dict.newPage.bulkDone}`);
-        navigate('/library');
+        if (playlistEntries.length && playlistSelected.size) {
+          const chosen = playlistEntries.filter((it) => playlistSelected.has(it.url));
+          const res = await apiFetch<{ created: { id: string }[] }>('/api/library/playlist/queue', {
+            method: 'POST',
+            body: JSON.stringify({ items: chosen, sourceLang, targetLang, subtitleStyle, rightsType }),
+          });
+          onToast(`${res.created.length} ${dict.newPage.bulkDone}`);
+          navigate('/library');
+        } else {
+          const res = await apiFetch<{ created: { id: string }[] }>('/api/library/bulk', {
+            method: 'POST',
+            body: JSON.stringify({ text: bulkText, sourceLang, targetLang, subtitleStyle, rightsType }),
+          });
+          onToast(`${res.created.length} ${dict.newPage.bulkDone}`);
+          navigate('/library');
+        }
       } else {
         if (!file) { setErr(dict.newPage.uploadLabel); setSubmitting(false); return; }
         const fd = new FormData();
@@ -168,18 +181,77 @@ export function NewPage({ dict, lang, onToast }: NewPageProps) {
         )}
 
         {mode === 'bulk' && (
-          <label style={{ fontSize: 13, fontWeight: 600 }}>
-            {dict.newPage.bulkLabel}
-            <textarea
-              className="sd-textarea mono"
-              rows={5}
-              required
-              style={{ marginTop: 6, fontSize: 12.5 }}
-              value={bulkText}
-              onChange={(e) => setBulkText(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=..."
-            />
-          </label>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <label style={{ fontSize: 13, fontWeight: 600 }}>
+              {dict.newPage.bulkLabel}
+              <textarea
+                className="sd-textarea mono"
+                rows={4}
+                required={!playlistEntries.length}
+                style={{ marginTop: 6, fontSize: 12.5 }}
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                placeholder="https://www.youtube.com/playlist?list=..."
+              />
+            </label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                className="sd-chip"
+                disabled={playlistBusy || !bulkText.trim()}
+                onClick={async () => {
+                  const firstLine = bulkText.trim().split(/[\r\n]+/)[0].trim();
+                  setPlaylistBusy(true);
+                  setErr('');
+                  try {
+                    const data = await apiFetch<{ entries: typeof playlistEntries }>('/api/library/playlist/inspect', {
+                      method: 'POST',
+                      body: JSON.stringify({ url: firstLine }),
+                    });
+                    setPlaylistEntries(data.entries || []);
+                    setPlaylistSelected(new Set((data.entries || []).map((e) => e.url)));
+                  } catch (error) {
+                    setErr(error instanceof Error ? error.message : 'Playlist load failed.');
+                  } finally {
+                    setPlaylistBusy(false);
+                  }
+                }}
+              >
+                {playlistBusy ? dict.newPage.playlistLoading : dict.newPage.playlistLoad}
+              </button>
+              {playlistEntries.length > 0 && (
+                <>
+                  <button type="button" className="sd-chip" onClick={() => setPlaylistSelected(new Set(playlistEntries.map((e) => e.url)))}>
+                    {dict.newPage.playlistSelectAll}
+                  </button>
+                  <button type="button" className="sd-chip" onClick={() => setPlaylistSelected(new Set())}>
+                    {dict.newPage.playlistSelectNone}
+                  </button>
+                </>
+              )}
+            </div>
+            {playlistEntries.length > 0 && (
+              <div style={{ maxHeight: 210, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 10, padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {playlistEntries.map((entry) => (
+                  <label key={entry.url} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12.5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={playlistSelected.has(entry.url)}
+                      onChange={(e) => {
+                        setPlaylistSelected((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) next.add(entry.url);
+                          else next.delete(entry.url);
+                          return next;
+                        });
+                      }}
+                    />
+                    <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{entry.title}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         {mode === 'import' && (

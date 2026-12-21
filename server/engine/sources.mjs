@@ -92,16 +92,16 @@ export function resolveSourceInput(rawUrl = '') {
       needsLocalVideoPlayer: false,
     };
   }
-  if (host.includes('youtube.com') && playlistId) {
+  if (host.includes('youtube.com') && (playlistId || /^\/(?:@[^/]+|channel\/[^/]+|c\/[^/]+|user\/[^/]+)(?:\/|$)/.test(parsed.pathname))) {
     return {
       ok: true,
       kind: 'youtube-playlist',
       extractor: 'youtube',
-      label: 'YouTube Playlist',
-      sourceId: sanitizeExtractorId(playlistId),
+      label: playlistId ? 'YouTube Playlist' : 'YouTube Channel',
+      sourceId: sanitizeExtractorId(playlistId || parsed.pathname),
       canonicalUrl: cleaned,
       originalUrl: cleaned,
-      playlistId,
+      playlistId: playlistId || '',
       hasPlaylist: true,
       isAudioOnly: false,
       needsLocalVideoPlayer: false,

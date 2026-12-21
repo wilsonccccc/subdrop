@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import multer from 'multer';
+import { fileURLToPath } from 'node:url';
 import {
   ALLOWED_ASPECT_RATIOS,
   ALLOWED_RIGHTS_TYPES,
@@ -21,13 +23,15 @@ import {
   answerProjectQuestion,
   buildLayeredSummary,
   buildReaderDocument,
+  cuesToAss,
   cuesToSrt,
   cuesToVtt,
   formatDocumentExportHtml,
   formatReaderMarkdown,
   renderHtmlToPdf,
 } from '../engine/documents.mjs';
-import { generateMotionScenePlan } from '../engine/motion-plan.mjs';
+import { generateMotionScenePlan, regenerateSingleMotionScene } from '../engine/motion-plan.mjs';
+import { scoreShadowingAttempt } from '../engine/review.mjs';
 import {
   enqueueBurnExport,
   enqueueMotionExport,
@@ -507,6 +511,69 @@ export function createProjectsRouter(db) {
     res.json({ ok: true, scenes });
   });
 
+  // R6 #5: Regenerate a single motion-graphics scene in place
+  router.post('/:id/motion/remake/:sceneId', async (req, res) => {
+    const row = loadProject(req, res);
+    if (!row) return;
+    const meta = readJsonSafe(path.join(row.work_dir, 'meta.json'), { title: row.title, duration: row.duration });
+    const subs = readJsonSafe(path.join(row.work_dir, 'subs.json'), { cues: [] });
+    const raw = readJsonSafe(path.join(row.work_dir, 'motion.json'), []);
+    const scenes = validateMotionDoc(raw, { duration: Math.max(20, Number(meta?.duration || row.duration || 60)) });
+    const idx = scenes.findIndex((s) => s.id === req.params.sceneId);
+    if (idx < 0) return res.status(404).json({ error: 'Scene not found.' });
+    const lang = String(req.body?.lang || row.target_lang || 'ko').startsWith('en') ? 'en' : 'ko';
+    const nextScene = await regenerateSingleMotionScene({ meta, cues: subs?.cues || [], scene: scenes[idx], lang });
+    scenes[idx] = nextScene;
+    fs.writeFileSync(path.join(row.work_dir, 'motion.json'), JSON.stringify(scenes, null, 2), 'utf8');
+    res.json({ ok: true, scene: nextScene, scenes });
+  });
+
+  // R6 #2: Local-only Shadowing mode check (Whisper compares recorded audio vs original line; temp files always deleted)
+  const shadowCfg = getServerConfig();
+  ensureDataDirs(shadowCfg.dataDir);
+  const shadowUpload = multer({ dest: shadowCfg.uploadsDir, limits: { fileSize: 15 * 1024 * 1024, files: 1 } });
+  router.post('/:id/shadowing/check', (req, res) => {
+    const row = loadProject(req, res);
+    if (!row) return;
+    shadowUpload.single('audio')(req, res, async (err) => {
+      if (err) return res.status(400).json({ error: err.message || 'Audio upload failed.' });
+      const expectedText = String(req.body?.expectedText || '').trim().slice(0, 400);
+      if (!expectedText) {
+        if (req.file?.path) try { fs.rmSync(req.file.path, { force: true }); } catch {}
+        return res.status(400).json({ error: 'expectedText is required.' });
+      }
+      // Deterministic mock fallback for automated tests (when spokenOverride is provided in test mode)
+      if (process.env.NODE_ENV === 'test' && typeof req.body?.spokenText === 'string') {
+        if (req.file?.path) try { fs.rmSync(req.file.path, { force: true }); } catch {}
+        return res.json(scoreShadowingAttempt(expectedText, req.body.spokenText));
+      }
+      if (!req.file?.path) return res.status(400).json({ error: 'No audio recording attached.' });
+      const tmpWav = `${req.file.path}.wav`;
+      const tmpJson = `${req.file.path}.json`;
+      try {
+        const cfg = getServerConfig();
+        await execCmd(cfg.ffmpegBin, ['-y', '-i', req.file.path, '-vn', '-ar', '16000', '-ac', '1', tmpWav], { timeoutMs: 30000 });
+        const scriptPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'engine', 'transcribe.py');
+        const pyEnv = {
+          ...process.env,
+          WHISPER_PROVIDER: cfg.whisperProvider || 'auto',
+          WHISPER_MODEL: cfg.whisperModel,
+          SOURCE_LANG: row.source_lang || 'auto',
+        };
+        await execCmd(cfg.pythonBin, [scriptPath, tmpWav, tmpJson], { env: pyEnv, timeoutMs: 60000 });
+        const segs = readJsonSafe(tmpJson, []) || [];
+        const spoken = segs.map((s) => s?.text || s?.en || '').join(' ').trim();
+        res.json(scoreShadowingAttempt(expectedText, spoken));
+      } catch (e) {
+        res.status(503).json({ error: `Local speech check unavailable: ${e?.message || 'Whisper not ready'}` });
+      } finally {
+        for (const f of [req.file.path, tmpWav, tmpJson]) {
+          try { fs.rmSync(f, { force: true }); } catch {}
+        }
+      }
+    });
+  });
+
   router.post('/:id/motion/export', (req, res) => {
     const row = loadProject(req, res);
     if (!row) return;
@@ -625,6 +692,11 @@ export function createProjectsRouter(db) {
       res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
       res.setHeader('Content-Disposition', `attachment; filename="${row.id}.vtt"`);
       return res.send(cuesToVtt(cues, row.subtitle_style));
+    }
+    if (format === 'ass') {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${row.id}.ass"`);
+      return res.send(cuesToAss(cues, { title: row.title, style: row.subtitle_style }));
     }
     if (format === 'md') {
       res.setHeader('Content-Type', 'text/markdown; charset=utf-8');

@@ -3,8 +3,11 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { BRAND } from './config.mjs';
 import { createDb } from './db.mjs';
+import { buildQuizCards, getDueReviews } from './engine/review.mjs';
+import { readJsonSafe } from './security.mjs';
 import { askVideoQuestion, getStudyNotes, getTranscript, processVideo, searchLibrary, summarizeVideo } from './sdk.mjs';
 import { bootstrapDemoData } from './seed.mjs';
+import path from 'node:path';
 
 export function createSubdropMcpServer(customDb) {
   const db = customDb || createDb();
@@ -86,6 +89,25 @@ export function createSubdropMcpServer(customDb) {
           properties: { query: { type: 'string' } },
         },
       },
+      {
+        name: 'get_due_reviews',
+        description: 'List saved expressions due for daily SM-2 spaced-repetition review.',
+        inputSchema: {
+          type: 'object',
+          properties: { limit: { type: 'number' } },
+        },
+      },
+      {
+        name: 'quiz_video',
+        description: 'Generate quiz flashcards from saved expressions (or key lines) of the last or specified studied video.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            projectId: { type: 'string' },
+            limit: { type: 'number' },
+          },
+        },
+      },
     ],
   }));
 
@@ -120,6 +142,15 @@ export function createSubdropMcpServer(customDb) {
         });
       } else if (name === 'search_library') {
         data = searchLibrary({ query: String(args.query || ''), db });
+      } else if (name === 'get_due_reviews') {
+        data = getDueReviews(db, { limit: Number(args.limit || 20) });
+      } else if (name === 'quiz_video') {
+        const pid = args.projectId ? String(args.projectId) : undefined;
+        const proj = pid
+          ? db.prepare('SELECT * FROM projects WHERE id = ? AND deleted_at IS NULL').get(pid)
+          : db.prepare(`SELECT * FROM projects WHERE deleted_at IS NULL AND status = 'completed' ORDER BY CASE WHEN last_opened_at != '' THEN last_opened_at ELSE updated_at END DESC, created_at DESC LIMIT 1`).get();
+        const cues = proj ? (readJsonSafe(path.join(proj.work_dir, 'subs.json'), { cues: [] })?.cues || []) : [];
+        data = buildQuizCards(db, { projectId: proj?.id, cues, limit: Number(args.limit || 6) });
       } else {
         throw new Error(`Unknown tool: ${name}`);
       }

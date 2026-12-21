@@ -16,5 +16,6 @@ export function renderMotionStageHtml(
     forceSceneIndex?: number;
     forceLocalTime?: number | null;
     inlineCard?: boolean;
+    brandPreset?: { font?: 'pretendard' | 'system' | 'serif'; accent?: string; cardStyle?: 'glass' | 'paper' | 'minimal' } | null;
   }
 ): string;

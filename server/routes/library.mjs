@@ -10,8 +10,10 @@ import {
   ensureDataDirs,
   getServerConfig,
 } from '../config.mjs';
+import { getSetting, setSetting } from '../db.mjs';
 import { safeJoin, sanitizePublicProject } from '../security.mjs';
-import { enqueueProjectPipeline, fetchSourceMetadata } from '../engine/pipeline.mjs';
+import { enqueueProjectPipeline, execCmd, fetchSourceMetadata } from '../engine/pipeline.mjs';
+import { getDueReviews, recordReviewResult } from '../engine/review.mjs';
 import { resolveSourceInput } from '../engine/sources.mjs';
 import { buildSourceAttribution, listAllExpressions, searchLibrary } from '../engine/study.mjs';
 
@@ -46,6 +48,134 @@ export function createLibraryRouter(db) {
   router.get('/expressions', (req, res) => {
     const rows = listAllExpressions(db, { q: String(req.query.q || '') });
     res.json({ items: rows });
+  });
+
+  // R6 #1: SM-2 spaced-repetition daily review loop
+  router.get('/review/due', (req, res) => {
+    res.json(getDueReviews(db, { limit: Number(req.query.limit || 50) }));
+  });
+
+  router.post('/review/:noteId', (req, res) => {
+    const q = Number(req.body?.quality);
+    if (![0, 3, 4, 5].includes(q)) {
+      return res.status(400).json({ error: 'quality must be 0 (Again), 3 (Hard), 4 (Good), or 5 (Easy).' });
+    }
+    const result = recordReviewResult(db, String(req.params.noteId), q);
+    if (!result) return res.status(404).json({ error: 'Expression note not found.' });
+    res.json(result);
+  });
+
+  // R6 #5: Local Motion-Graphics brand preset (font, accent, cardStyle)
+  router.get('/motion-preset', (_req, res) => {
+    let preset = { font: 'pretendard', accent: '#FF5A36', cardStyle: 'glass' };
+    try {
+      const raw = getSetting(db, 'motion_brand_preset', '');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') preset = { ...preset, ...parsed };
+      }
+    } catch {}
+    res.json({ preset });
+  });
+
+  router.put('/motion-preset', (req, res) => {
+    const b = req.body || {};
+    const font = ['pretendard', 'system', 'serif'].includes(b.font) ? b.font : 'pretendard';
+    const cardStyle = ['glass', 'paper', 'minimal'].includes(b.cardStyle) ? b.cardStyle : 'glass';
+    const accent = /^#[0-9a-fA-F]{6}$/.test(String(b.accent || '')) ? String(b.accent) : '#FF5A36';
+    const preset = { font, accent, cardStyle };
+    setSetting(db, 'motion_brand_preset', JSON.stringify(preset));
+    res.json({ ok: true, preset });
+  });
+
+  // R6 #4: Playlists & channels — inspect entries without downloading
+  router.post('/playlist/inspect', async (req, res) => {
+    const rawUrl = String(req.body?.url || '').trim();
+    const resolved = resolveSourceInput(rawUrl);
+    if (!resolved.ok || (resolved.kind !== 'youtube-playlist' && !resolved.hasPlaylist)) {
+      return res.status(400).json({ error: 'Please paste a valid YouTube playlist or channel URL.' });
+    }
+    try {
+      const { stdout } = await execCmd(
+        cfg.ytdlpBin,
+        ['--no-warnings', '--flat-playlist', '--dump-single-json', '--playlist-end', '30', '--', resolved.originalUrl || resolved.canonicalUrl],
+        { timeoutMs: 45000 },
+      );
+      const data = JSON.parse(stdout);
+      const rawEntries = Array.isArray(data?.entries) ? data.entries : [];
+      const entries = rawEntries
+        .filter((e) => e && (e.id || e.url))
+        .slice(0, 30)
+        .map((e) => {
+          const vidId = /^[a-zA-Z0-9_-]{11}$/.test(String(e.id || '')) ? String(e.id) : '';
+          return {
+            id: vidId || String(e.id || '').slice(0, 32),
+            title: String(e.title || 'Untitled').slice(0, 140),
+            channel: String(e.channel || e.uploader || data?.channel || data?.uploader || 'YouTube').slice(0, 80),
+            duration: Number(e.duration || 0),
+            url: vidId ? `https://www.youtube.com/watch?v=${vidId}` : String(e.url || ''),
+          };
+        })
+        .filter((e) => /^https?:\/\//.test(e.url));
+      res.json({ playlistTitle: String(data?.title || 'Playlist').slice(0, 120), entries });
+    } catch (err) {
+      res.status(502).json({ error: `Could not load playlist: ${err?.message || 'yt-dlp failed'}` });
+    }
+  });
+
+  router.post('/playlist/queue', (req, res) => {
+    const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 20) : [];
+    if (!items.length) return res.status(400).json({ error: 'Select at least one video to queue.' });
+    const rightsType = String(req.body?.rightsType || '').trim();
+    if (!ALLOWED_RIGHTS_TYPES.includes(rightsType)) {
+      return res.status(400).json({ error: 'Please select a rights option before queuing.' });
+    }
+    const targetLang = VALID_LANG_CODES.has(req.body?.targetLang) ? req.body.targetLang : 'ko';
+    const sourceLang = typeof req.body?.sourceLang === 'string' && /^[a-z-]{2,10}$/i.test(req.body.sourceLang) ? req.body.sourceLang : 'auto';
+    const subtitleStyle = req.body?.subtitleStyle === 'ko' ? 'ko' : 'koen';
+    const batchId = `batch_${crypto.randomBytes(4).toString('hex')}`;
+    const created = [];
+    for (const item of items) {
+      const resolved = resolveSourceInput(String(item?.url || ''));
+      if (!resolved.ok) continue;
+      const projectId = `sd_${crypto.randomBytes(6).toString('hex')}`;
+      const workDir = safeJoin(cfg.jobsDir, projectId);
+      fs.mkdirSync(workDir, { recursive: true, mode: 0o700 });
+      const title = String(item?.title || `${resolved.label} (${resolved.sourceId})`).slice(0, 140);
+      const channel = String(item?.channel || resolved.label).slice(0, 80);
+      const duration = Math.max(0, Number(item?.duration || 0));
+      const attribution = buildSourceAttribution({ title, channel, source_url: resolved.canonicalUrl, rights_type: rightsType }, targetLang);
+      db.prepare(`
+        INSERT INTO projects (
+          id, title, channel, source_url, source_type, source_kind, source_extractor, source_id,
+          duration, source_lang, target_lang, subtitle_style, rights_type, attribution,
+          batch_id, status, stage, pct, work_dir, is_sample, owner_pid
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', 'queued', 2, ?, 0, ?)
+      `).run(
+        projectId, title, channel, resolved.canonicalUrl, resolved.kind,
+        resolved.isAudioOnly ? 'audio' : 'video', resolved.extractor, resolved.sourceId,
+        duration, sourceLang, targetLang, subtitleStyle, rightsType, attribution,
+        batchId, workDir, process.pid
+      );
+      void enqueueProjectPipeline(db, projectId).catch(() => {});
+      created.push(sanitizePublicProject(db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId)));
+    }
+    res.status(201).json({ batchId, created });
+  });
+
+  router.get('/queue-status', (_req, res) => {
+    const active = db.prepare(`
+      SELECT * FROM projects
+      WHERE deleted_at IS NULL AND (status IN ('queued', 'processing') OR (batch_id != '' AND updated_at >= datetime('now', '-30 minutes')))
+      ORDER BY created_at DESC
+      LIMIT 30
+    `).all();
+    const totalCount = active.length;
+    const doneCount = active.filter((p) => p.status === 'completed').length;
+    const failedCount = active.filter((p) => p.status === 'failed').length;
+    const activeCount = active.filter((p) => p.status === 'queued' || p.status === 'processing').length;
+    const overallPct = totalCount ? Math.round(active.reduce((s, p) => s + (p.status === 'completed' ? 100 : Number(p.pct || 0)), 0) / totalCount) : 0;
+    res.json({ totalCount, doneCount, activeCount, failedCount, overallPct, items: active.map(sanitizePublicProject) });
   });
 
   // Trash listing (soft-deleted items awaiting restore or permanent delete)

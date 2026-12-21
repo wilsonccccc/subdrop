@@ -90,29 +90,42 @@ claude plugin marketplace add woocheol33/subdrop
 | `get_transcript` | Reads bilingual captions (`json`), `srt`, `vtt`, or `txt` |
 | `summarize_video` | Returns the grounded 3-line summary, key points, chapters, quotes, and action items |
 | `ask_video` | Answers questions strictly from the transcript with `[mm:ss]` citations |
+| `get_due_reviews` | Lists saved expressions due for daily SM-2 spaced-repetition review |
+| `quiz_video` | Builds quiz flashcards from your saved expressions (or key lines) of the last video |
 | `get_study_notes` | Reads your highlights, memos, and saved expressions |
 | `search_library` | Searches transcripts, memos, and expressions across saved videos |
+
+See a real `claude -p` plugin & review transcript in [docs/claude-skill-demo.md](docs/claude-skill-demo.md).
 
 ## Features
 
 - **Read**: flowing chaptered prose synced with playback. Captions stay strictly **below** the YouTube video, including in fullscreen (`V`).
+- **Daily review loop (SM-2)**: saved phrases show up as **`N due today`** on the study screen, flip as flashcards in **My videos → Daily review**, and still export to Anki CSV.
+- **Local shadowing mode**: A-B loop any cue at `0.75×` / `1×`, record your voice locally (deleted right after scoring), compare with Whisper, and highlight missed words.
 - **Summary**: timestamp-grounded 3-line summary, key points, chapters, quotes, action items, and `"Ask this video"` Q&A.
-- **My notes**: highlights, memos, saved expressions, and export to Markdown, PDF, SRT, VTT, or Anki CSV with source attribution.
-- **Motion mix**: transcript-grounded visual cards over continuously playing video (local video or live YouTube preview above the player), stacked timeline lanes, subtitle burn-in, MP3 extraction, and `16:9` / native `9:16` MP4 export for your own or licensed clips.
-- **Library**: bulk link queue (up to 20 URLs), JSON import, Trash with restore, `/terms` page, `404` page, and full English/Korean UI on desktop and mobile.
+- **Motion mix**: transcript-grounded visual cards with saved **brand presets** (font, accent, dark glass / paper / minimal), **Remake this scene**, editor-ready 2-line **SRT & ASS** export, subtitle burn-in, MP3 extraction, and `16:9` / native `9:16` MP4 export for your own or licensed clips.
+- **Playlists & browser companion**: paste a YouTube playlist/channel URL to pick videos into a combined progress queue, or load the open-source MV3 extension in [`packages/extension`](packages/extension/README.md) for a quiet **Open in subdrop** button below YouTube videos (zero player overlay).
+- **Library**: bulk links, JSON import, Trash with restore, `/terms` page, `404` page, and full English/Korean UI on desktop and mobile.
+
+### Practice & Editor Views
+
+![subdrop study view with daily review pill and local shadowing practice](docs/screenshots/r6/study_review_shadow_ko.png)
+
+![subdrop motion mix with brand presets, remake scene, and SRT/ASS export](docs/screenshots/r6/motion_r6_presets_ko.png)
 
 ## Measured Results
 
-One consistent local run on **2026-12-21** (Apple M5 Pro, `claude` CLI `sonnet`; no third-party transcripts, thumbnails, or frames committed):
+One consistent local run on **2026-12-21** (`claude` CLI `sonnet`; no third-party transcripts, thumbnails, or frames committed). Reproduce cold start on any machine with `node scripts/bench.mjs`:
 
-| Test | Length | First cues | Total | Coverage | Chapters | Motion scenes |
-| --- | --- | --- | --- | --- | --- | --- |
-| EN → KO talk (YouTube captions) | `1:00:06` | `27.6 s` | **`112.1 s`** | `99.7%` (963 cues, 0 missing) | 20 | 9 (6 types) |
-| EN → KO podcast (YouTube captions) | `1:36:03` | `18.5 s` | **`140.4 s`** | `99.6%` (1,278 cues, 0 missing) | 31 | 12 (6 types) |
-| KO → EN lecture (YouTube captions) | `23:38` | `35.8 s` | **`100.7 s`** | `98.1%` (281 cues, 0 missing) | 9 (0 source fragments) | 7 (5 types) |
-| NASA sample upload (`mlx-whisper`*) | `01:07` | `52.4 s` | **`66.9 s`** *(STT `39.6 s`)* | `91.3%` (21 cues, 0 missing) | 3 | 6 (4 types) |
+| Machine / Test | Length | Cold start | First cues | Total | Coverage | Chapters | Motion scenes |
+| --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| Apple M5 Pro · EN → KO talk (YT captions) | `1:00:06` | `151 ms` | `27.6 s` | **`112.1 s`** | `99.7%` (963 cues, 0 missing) | 20 | 9 (6 types) |
+| Apple M5 Pro · EN → KO podcast (YT captions) | `1:36:03` | `151 ms` | `18.5 s` | **`140.4 s`** | `99.6%` (1,278 cues, 0 missing) | 31 | 12 (6 types) |
+| Apple M5 Pro · KO → EN lecture (YT captions) | `23:38` | `151 ms` | `35.8 s` | **`100.7 s`** | `98.1%` (281 cues, 0 missing) | 9 (0 fragments) | 7 (5 types) |
+| Apple M5 Pro · NASA upload (`mlx-whisper`*) | `01:07` | `151 ms` | `52.4 s` | **`66.9 s`** *(STT `39.6 s`)* | `91.3%` (21 cues, 0 missing) | 3 | 6 (4 types) |
+| Linux CPU (Docker) | `1:00:06` | *not measured* | *not measured* | *not measured* | — | — | — |
 
-*<sub>Measured under macOS background utility priority (`taskpolicy -c utility nice -n 15`). On Apple Silicon, `subdrop` auto-probes `/usr/bin/python3` and `python3` for `mlx_whisper` / `faster_whisper`; set `WHISPER_PYTHON` to override. Long-video MP4 export stress tests (R2): 10 min / 1,500 cues in `210.9 s` and 60 min / 946 cues in `402.8 s`.</sub>*
+*<sub>`docker` CLI is not installed on the authoring Mac, so Linux CPU (Docker) numbers are intentionally left blank until measured. Apple Silicon timings above ran under macOS background priority (`taskpolicy -c utility nice -n 15`). `subdrop` auto-probes `/usr/bin/python3` and `python3` for `mlx_whisper` / `faster_whisper`; set `WHISPER_PYTHON` to override. Long-video MP4 export stress tests (R2): 10 min / 1,500 cues in `210.9 s` and 60 min / 946 cues in `402.8 s`.</sub>*
 
 ## Bring Your Own AI
 

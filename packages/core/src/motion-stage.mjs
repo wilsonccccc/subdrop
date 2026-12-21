@@ -540,6 +540,13 @@ export function getMotionStageCss() {
   .sdm-card.is-inline{position:relative;left:auto;right:auto;top:auto;width:100%;max-width:none;max-height:none;transform:none !important;border-radius:12px;padding:14px 18px;box-shadow:none;backdrop-filter:none;color:#FBFAF7;font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;box-sizing:border-box}
   .sdm-ambient{position:absolute;top:-40%;bottom:-40%;width:28%;background:linear-gradient(90deg,transparent,rgba(251,250,247,0.055),transparent);transform:skewX(-18deg);pointer-events:none}
   /* Warm editorial Pretendard sentence-case kicker (no monospace dev-slide uppercase!) */
+  .sdm-card.is-style-paper{background:rgba(251,250,247,0.95);border-color:rgba(22,21,26,0.18);color:#16151A}
+  .sdm-card.is-style-paper .sdm-eyebrow,.sdm-card.is-style-paper .sdm-sub,.sdm-card.is-style-paper .sdm-src,.sdm-card.is-style-paper .sdm-kw-def,.sdm-card.is-style-paper .sdm-author,.sdm-card.is-style-paper .sdm-ch-sub,.sdm-card.is-style-paper .sdm-step-note,.sdm-card.is-style-paper .sdm-tl-copy small,.sdm-card.is-style-paper .sdm-leg,.sdm-card.is-style-paper .sdm-bc-lab{color:#4A4742}
+  .sdm-card.is-style-paper .sdm-title,.sdm-card.is-style-paper .sdm-num,.sdm-card.is-style-paper .sdm-label,.sdm-card.is-style-paper .sdm-kw-term,.sdm-card.is-style-paper .sdm-quote,.sdm-card.is-style-paper .sdm-ch-title,.sdm-card.is-style-paper .sdm-step-lab,.sdm-card.is-style-paper .sdm-tl-copy b,.sdm-card.is-style-paper .sdm-bc-val{color:#16151A}
+  .sdm-card.is-style-paper .sdm-step,.sdm-card.is-style-paper .sdm-tag{background:rgba(22,21,26,0.05);border-color:rgba(22,21,26,0.14);color:#16151A}
+  .sdm-card.is-style-minimal{background:rgba(16,15,20,0.68);border-color:rgba(255,255,255,0.12);backdrop-filter:blur(6px)}
+  .sdm-card.is-font-system{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif}
+  .sdm-card.is-font-serif .sdm-title,.sdm-card.is-font-serif .sdm-quote,.sdm-card.is-font-serif .sdm-kw-term,.sdm-card.is-font-serif .sdm-ch-title{font-family:Georgia,"Noto Serif KR",serif}
   .sdm-eyebrow{display:flex;align-items:center;gap:0.5em;font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,sans-serif;font-size:1.08cqw;font-weight:600;letter-spacing:-0.01em;text-transform:none;color:rgba(251,250,247,0.84);margin-bottom:0.55cqw;position:relative;z-index:2}
   .sdm-stage.is-vertical .sdm-eyebrow{font-size:2.65cqw;margin-bottom:1.9cqw}
   .sdm-card.is-inline .sdm-eyebrow{font-size:12px;margin-bottom:7px}
@@ -701,6 +708,7 @@ export function renderMotionStageHtml(scenes, t, {
   forceSceneIndex = -1,
   forceLocalTime = null,
   inlineCard = false,
+  brandPreset = null,
 } = {}) {
   const list = Array.isArray(scenes) ? scenes : [];
   const idx = forceSceneIndex >= 0 && forceSceneIndex < list.length
@@ -711,7 +719,11 @@ export function renderMotionStageHtml(scenes, t, {
   let scrimHtml = '';
   let cardHtml = '';
   if (idx >= 0) {
-    const scene = list[idx];
+    const rawScene = list[idx];
+    const presetAccent = brandPreset?.accent && HEX_COLOR_RE.test(String(brandPreset.accent)) ? brandPreset.accent : null;
+    const scene = presetAccent ? { ...rawScene, accent: presetAccent } : rawScene;
+    const cardStyle = brandPreset?.cardStyle === 'paper' || brandPreset?.cardStyle === 'minimal' ? brandPreset.cardStyle : 'glass';
+    const fontCls = brandPreset?.font === 'system' ? ' is-font-system' : brandPreset?.font === 'serif' ? ' is-font-serif' : '';
     const dur = Math.max(2.0, scene.end - scene.start);
     const u = forceLocalTime !== null ? clamp(forceLocalTime, 0, dur) : clamp(t - scene.start, 0, dur);
     const enter = easeOutCubic(clamp(u / 0.34));
@@ -730,7 +742,7 @@ export function renderMotionStageHtml(scenes, t, {
     }
 
     cardHtml = `
-      <div class="sdm-card${inlineCard ? ' is-inline' : ''}" style="opacity:${alpha.toFixed(3)};transform:${transformCss};border-color:${c}66">
+      <div class="sdm-card${inlineCard ? ' is-inline' : ''} is-style-${cardStyle}${fontCls}" style="opacity:${alpha.toFixed(3)};transform:${transformCss};border-color:${c}66">
         <div class="sdm-ambient" style="left:${sweepLeft}%"></div>
         <div class="sdm-eyebrow"><i class="sdm-live-dot" style="background:${c};opacity:${livePulse}"></i><span>${esc(kicker)}</span></div>
         <div class="sdm-body">${renderCardBody(scene, u, dur, isVertical, lang, exitFade)}</div>

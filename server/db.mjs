@@ -53,6 +53,7 @@ export function createDb(customDbPath) {
       export_error TEXT NOT NULL DEFAULT '',
       burn_status TEXT NOT NULL DEFAULT 'idle',
       burn_error TEXT NOT NULL DEFAULT '',
+      batch_id TEXT NOT NULL DEFAULT '',
       deleted_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -70,6 +71,11 @@ export function createDb(customDbPath) {
       phrase_dst TEXT NOT NULL DEFAULT '',
       source_text TEXT NOT NULL DEFAULT '',
       target_text TEXT NOT NULL DEFAULT '',
+      sm2_ease REAL NOT NULL DEFAULT 2.5,
+      sm2_interval INTEGER NOT NULL DEFAULT 0,
+      sm2_reps INTEGER NOT NULL DEFAULT 0,
+      sm2_due_at TEXT NOT NULL DEFAULT '',
+      sm2_last_at TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -89,6 +95,14 @@ export function createDb(customDbPath) {
   if (!cols.has('deleted_at')) db.exec('ALTER TABLE projects ADD COLUMN deleted_at TEXT;');
   if (!cols.has('burn_status')) db.exec("ALTER TABLE projects ADD COLUMN burn_status TEXT NOT NULL DEFAULT 'idle';");
   if (!cols.has('burn_error')) db.exec("ALTER TABLE projects ADD COLUMN burn_error TEXT NOT NULL DEFAULT '';");
+  if (!cols.has('batch_id')) db.exec("ALTER TABLE projects ADD COLUMN batch_id TEXT NOT NULL DEFAULT '';");
+
+  const noteCols = new Set(db.prepare('PRAGMA table_info(study_notes)').all().map((c) => c.name));
+  if (!noteCols.has('sm2_ease')) db.exec('ALTER TABLE study_notes ADD COLUMN sm2_ease REAL NOT NULL DEFAULT 2.5;');
+  if (!noteCols.has('sm2_interval')) db.exec('ALTER TABLE study_notes ADD COLUMN sm2_interval INTEGER NOT NULL DEFAULT 0;');
+  if (!noteCols.has('sm2_reps')) db.exec('ALTER TABLE study_notes ADD COLUMN sm2_reps INTEGER NOT NULL DEFAULT 0;');
+  if (!noteCols.has('sm2_due_at')) db.exec("ALTER TABLE study_notes ADD COLUMN sm2_due_at TEXT NOT NULL DEFAULT '';");
+  if (!noteCols.has('sm2_last_at')) db.exec("ALTER TABLE study_notes ADD COLUMN sm2_last_at TEXT NOT NULL DEFAULT '';");
 
   recoverStaleJobs(db);
   return db;

@@ -187,7 +187,20 @@ export function MotionMixPanel({
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [previewT, setPreviewT] = useState(scenes[0] ? scenes[0].start + 1.4 : 0);
   const [busy, setBusy] = useState(false);
+  const [remaking, setRemaking] = useState(false);
+  const [brandPreset, setBrandPreset] = useState<{ font: 'pretendard' | 'system' | 'serif'; accent: string; cardStyle: 'glass' | 'paper' | 'minimal' }>({
+    font: 'pretendard',
+    accent: '#FF5A36',
+    cardStyle: 'glass',
+  });
   const [stripWidth, setStripWidth] = useState(640);
+
+  useEffect(() => {
+    if (isStaticDemoMode()) return;
+    void apiFetch<{ preset: typeof brandPreset }>('/api/library/motion-preset')
+      .then((d) => { if (d?.preset) setBrandPreset(d.preset); })
+      .catch(() => {});
+  }, []);
   const stripRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const ytHostRef = useRef<HTMLDivElement>(null);
@@ -288,12 +301,12 @@ export function MotionMixPanel({
 
   // Sync card preview HTML from the canonical renderer
   const overlayHtml = useMemo(
-    () => renderMotionStageHtml(scenes, previewT, { aspect, lang, cue: activeCue, attribution }),
-    [scenes, previewT, aspect, lang, activeCue, attribution]
+    () => renderMotionStageHtml(scenes, previewT, { aspect, lang, cue: activeCue, attribution, brandPreset }),
+    [scenes, previewT, aspect, lang, activeCue, attribution, brandPreset]
   );
   const inlineCardHtml = useMemo(
-    () => renderMotionStageHtml(scenes, previewT, { aspect, lang, inlineCard: true }),
-    [scenes, previewT, aspect, lang]
+    () => renderMotionStageHtml(scenes, previewT, { aspect, lang, inlineCard: true, brandPreset }),
+    [scenes, previewT, aspect, lang, brandPreset]
   );
 
   const { placed, laneCount } = useMemo(
@@ -614,7 +627,30 @@ export function MotionMixPanel({
         <div className="sd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <strong style={{ fontSize: 14 }}>{dict.motion.templates[selected.type as keyof typeof dict.motion.templates] || selected.type}</strong>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="sd-chip"
+                data-testid="remake-scene-btn"
+                disabled={remaking || isStaticDemoMode()}
+                onClick={async () => {
+                  setRemaking(true);
+                  try {
+                    const res = await apiFetch<{ scenes: MotionScene[] }>(`/api/projects/${projectId}/motion/remake/${selected.id}`, {
+                      method: 'POST',
+                      body: JSON.stringify({ lang }),
+                    });
+                    onScenesChange(res.scenes);
+                    onToast(dict.motion.remadeToast);
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Remake failed.');
+                  } finally {
+                    setRemaking(false);
+                  }
+                }}
+              >
+                <Sparkles size={12} /> {remaking ? dict.motion.remaking : dict.motion.remakeScene}
+              </button>
               <button type="button" className="sd-chip" onClick={() => patchScene(selected.id, { start: Math.max(0, Number((selected.start - 1).toFixed(1))), end: Math.max(2.5, Number((selected.end - 1).toFixed(1))) })}>
                 {dict.motion.fields.moveEarlier}
               </button>
@@ -771,6 +807,57 @@ export function MotionMixPanel({
         </div>
       )}
 
+      {/* R6 Brand Preset Card (font, accent, card style saved locally) */}
+      <div className="sd-card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px' }}>
+        <strong style={{ fontSize: 12.5 }}>{dict.motion.presetLabel}</strong>
+        <select
+          className="sd-select"
+          style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+          value={brandPreset.font}
+          onChange={(e) => setBrandPreset((p) => ({ ...p, font: e.target.value as 'pretendard' | 'system' | 'serif' }))}
+        >
+          <option value="pretendard">{dict.motion.presetFonts.pretendard}</option>
+          <option value="system">{dict.motion.presetFonts.system}</option>
+          <option value="serif">{dict.motion.presetFonts.serif}</option>
+        </select>
+        <select
+          className="sd-select"
+          style={{ width: 'auto', padding: '4px 8px', fontSize: 12 }}
+          value={brandPreset.cardStyle}
+          onChange={(e) => setBrandPreset((p) => ({ ...p, cardStyle: e.target.value as 'glass' | 'paper' | 'minimal' }))}
+        >
+          <option value="glass">{dict.motion.presetStyles.glass}</option>
+          <option value="paper">{dict.motion.presetStyles.paper}</option>
+          <option value="minimal">{dict.motion.presetStyles.minimal}</option>
+        </select>
+        <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+          {MOTION_ACCENTS.map((hex) => (
+            <button
+              key={`pr_${hex}`}
+              type="button"
+              onClick={() => setBrandPreset((p) => ({ ...p, accent: hex }))}
+              style={{
+                width: 18, height: 18, borderRadius: '50%', background: hex,
+                border: brandPreset.accent === hex ? '2.5px solid var(--ink)' : '1px solid rgba(0,0,0,0.15)',
+              }}
+              aria-label={`Preset ${hex}`}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          className="sd-chip"
+          style={{ marginLeft: 'auto' }}
+          disabled={isStaticDemoMode()}
+          onClick={async () => {
+            await apiFetch('/api/library/motion-preset', { method: 'PUT', body: JSON.stringify(brandPreset) });
+            onToast(dict.motion.presetSaved);
+          }}
+        >
+          <Save size={12} /> {dict.motion.presetSave}
+        </button>
+      </div>
+
       {/* Rights-gated MP4 / Burn-in / Audio Export Box */}
       <div className="sd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
@@ -814,6 +901,22 @@ export function MotionMixPanel({
             onClick={() => void downloadWithToken(`/api/projects/${projectId}/export/audio?lang=${lang}`, `${projectId}.mp3`)}
           >
             <Music size={13} /> {dict.motion.audioDownload}
+          </button>
+          <button
+            type="button"
+            className="sd-btn"
+            disabled={isStaticDemoMode()}
+            onClick={() => void downloadWithToken(`/api/projects/${projectId}/export/srt?lang=${lang}`, `${projectId}.srt`)}
+          >
+            <Subtitles size={13} /> {dict.motion.srtDownload}
+          </button>
+          <button
+            type="button"
+            className="sd-btn"
+            disabled={isStaticDemoMode()}
+            onClick={() => void downloadWithToken(`/api/projects/${projectId}/export/ass?lang=${lang}`, `${projectId}.ass`)}
+          >
+            <Subtitles size={13} /> {dict.motion.assDownload}
           </button>
           {canExport && hasExport16 && (
             <button type="button" className="sd-btn" onClick={() => void downloadWithToken(`/api/projects/${projectId}/motion/download/16x9`, `${projectId}-16x9.mp4`)}>

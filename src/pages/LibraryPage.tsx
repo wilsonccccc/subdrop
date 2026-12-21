@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { RotateCcw, Search, Trash2 } from 'lucide-react';
 import { Dict } from '../i18n';
 import { apiFetch, isStaticDemoMode, mediaUrlWithToken } from '../lib/api';
@@ -33,28 +33,59 @@ interface LibraryPageProps {
   dict: Dict;
 }
 
+interface QueueStatus {
+  totalCount: number;
+  doneCount: number;
+  activeCount: number;
+  failedCount: number;
+  overallPct: number;
+}
+
+interface ReviewCard extends ExpressionItem {
+  sm2_interval?: number;
+  sm2_ease?: number;
+  sm2_reps?: number;
+}
+
 export function LibraryPage({ dict }: LibraryPageProps) {
-  const [tab, setTab] = useState<'videos' | 'expressions' | 'trash'>('videos');
+  const [params] = useSearchParams();
+  const initialTab = params.get('tab') === 'review' ? 'review' : params.get('tab') === 'expressions' ? 'expressions' : 'videos';
+  const [tab, setTab] = useState<'videos' | 'expressions' | 'review' | 'trash'>(initialTab);
   const [q, setQ] = useState('');
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [trash, setTrash] = useState<LibraryItem[]>([]);
   const [expressions, setExpressions] = useState<ExpressionItem[]>([]);
+  const [dueItems, setDueItems] = useState<ReviewCard[]>([]);
+  const [dueCount, setDueCount] = useState(0);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [queue, setQueue] = useState<QueueStatus | null>(null);
 
   const load = async () => {
-    const [libRes, expRes, trashRes] = await Promise.all([
+    const [libRes, expRes, trashRes, revRes, qRes] = await Promise.all([
       apiFetch<{ items: LibraryItem[] }>(`/api/library/search?q=${encodeURIComponent(q)}`),
       apiFetch<{ items: ExpressionItem[] }>(`/api/library/expressions?q=${encodeURIComponent(q)}`),
       isStaticDemoMode() ? Promise.resolve({ items: [] }) : apiFetch<{ items: LibraryItem[] }>('/api/library/trash').catch(() => ({ items: [] })),
+      isStaticDemoMode() ? Promise.resolve({ dueCount: 0, items: [] }) : apiFetch<{ dueCount: number; items: ReviewCard[] }>('/api/library/review/due').catch(() => ({ dueCount: 0, items: [] })),
+      isStaticDemoMode() ? Promise.resolve(null) : apiFetch<QueueStatus>('/api/library/queue-status').catch(() => null),
     ]);
     setItems(libRes.items || []);
     setExpressions(expRes.items || []);
     setTrash(trashRes.items || []);
+    setDueItems(revRes.items || []);
+    setDueCount(Number(revRes.dueCount || 0));
+    setQueue(qRes);
   };
 
   useEffect(() => {
     const t = window.setTimeout(() => { void load(); }, 120);
     return () => window.clearTimeout(t);
   }, [q]);
+
+  const gradeCard = async (noteId: string, quality: 0 | 3 | 4 | 5) => {
+    await apiFetch(`/api/library/review/${noteId}`, { method: 'POST', body: JSON.stringify({ quality }) });
+    setShowAnswer(false);
+    void load();
+  };
 
   const handleTrash = async (id: string) => {
     if (!window.confirm(dict.library.deleteConfirm)) return;
@@ -77,8 +108,11 @@ export function LibraryPage({ dict }: LibraryPageProps) {
     <div style={{ maxWidth: 1080, margin: '0 auto', padding: '32px 18px 90px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
         <h1 className="serif" style={{ fontSize: 30, margin: 0 }}>{dict.library.heading}</h1>
-        <div className="sd-seg">
+        <div className="sd-seg" style={{ flexWrap: 'wrap' }}>
           <button type="button" className={tab === 'videos' ? 'on' : ''} onClick={() => setTab('videos')}>{dict.library.allVideos}</button>
+          <button type="button" className={tab === 'review' ? 'on' : ''} onClick={() => setTab('review')} data-testid="tab-review">
+            {dict.library.reviewTab}{dueCount > 0 ? ` (${dueCount})` : ''}
+          </button>
           <button type="button" className={tab === 'expressions' ? 'on' : ''} onClick={() => setTab('expressions')}>{dict.library.expressions}</button>
           {!isStaticDemoMode() && (
             <button type="button" className={tab === 'trash' ? 'on' : ''} onClick={() => setTab('trash')}>
@@ -88,7 +122,19 @@ export function LibraryPage({ dict }: LibraryPageProps) {
         </div>
       </div>
 
-      {tab !== 'trash' && (
+      {queue && queue.activeCount > 0 && (
+        <div className="sd-card" style={{ marginBottom: 16, padding: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontWeight: 700 }}>
+            <span>{dict.library.queueHeading} ({queue.doneCount}/{queue.totalCount})</span>
+            <span className="mono">{queue.overallPct}%</span>
+          </div>
+          <div style={{ height: 6, borderRadius: 99, background: 'var(--line)', overflow: 'hidden' }}>
+            <div style={{ width: `${queue.overallPct}%`, height: '100%', background: 'var(--accent)' }} />
+          </div>
+        </div>
+      )}
+
+      {tab !== 'trash' && tab !== 'review' && (
         <div style={{ position: 'relative', marginBottom: 20 }}>
           <Search size={15} style={{ position: 'absolute', left: 13, top: 12, color: 'var(--faint)' }} />
           <input
@@ -142,6 +188,39 @@ export function LibraryPage({ dict }: LibraryPageProps) {
           <div style={{ textAlign: 'center', padding: '56px 16px' }}>
             <img src="/brand/duo/sleep.jpg" alt="" className="duo-art" style={{ width: 148, height: 148, margin: '0 auto 12px', display: 'block' }} />
             <p style={{ color: 'var(--sub)' }}>{dict.library.empty}</p>
+          </div>
+        )
+      )}
+
+      {tab === 'review' && (
+        dueItems.length ? (
+          <div className="sd-card" style={{ maxWidth: 580, margin: '12px auto', padding: 28, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ fontSize: 12, color: 'var(--sub)' }}>
+              {dueItems[0].project_title} · <span className="mono">{formatDuration(dueItems[0].start_sec)}</span> · {dueItems.length} left
+            </div>
+            <div className="serif" style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.3 }}>{dueItems[0].phrase_src}</div>
+            {showAnswer ? (
+              <>
+                <div style={{ fontSize: 18, color: 'var(--ink)', paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+                  {dueItems[0].phrase_dst}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                  <button type="button" className="sd-btn" onClick={() => void gradeCard(dueItems[0].id, 0)}>{dict.library.reviewAgain} (1d)</button>
+                  <button type="button" className="sd-btn" onClick={() => void gradeCard(dueItems[0].id, 3)}>{dict.library.reviewHard}</button>
+                  <button type="button" className="sd-btn primary" onClick={() => void gradeCard(dueItems[0].id, 4)}>{dict.library.reviewGood}</button>
+                  <button type="button" className="sd-btn accent" onClick={() => void gradeCard(dueItems[0].id, 5)}>{dict.library.reviewEasy}</button>
+                </div>
+              </>
+            ) : (
+              <button type="button" className="sd-btn primary" style={{ alignSelf: 'center' }} onClick={() => setShowAnswer(true)}>
+                {dict.library.reviewShowAnswer}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div style={{ textAlign: 'center', padding: '56px 16px' }}>
+            <img src="/brand/duo/party.jpg" alt="" className="duo-art" style={{ width: 140, height: 140, margin: '0 auto 12px', display: 'block' }} />
+            <p style={{ color: 'var(--sub)' }}>{dict.library.reviewDone}</p>
           </div>
         )
       )}

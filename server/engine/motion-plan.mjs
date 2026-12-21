@@ -539,3 +539,94 @@ ${buildTimelineSampleScript(cues, 8000, { includeEn: true })}`;
   }
   return buildDeterministicMotionPlan({ meta, cues, chapters, lang });
 }
+
+/**
+ * Regenerates ONE motion-graphics scene in place using Claude/configured AI (R6 "remake this scene").
+ * Preserves start/end window and enforces strict R3 numeric evidence + non-verbatim audit.
+ */
+export async function regenerateSingleMotionScene({
+  meta = {},
+  cues = [],
+  scene = {},
+  lang = 'ko',
+  providerOverride,
+  signal,
+} = {}) {
+  const duration = Math.max(20, Number(meta.duration || cues.at(-1)?.end || 60));
+  const start = Number(scene.start ?? 1);
+  const end = Number(scene.end ?? Math.min(duration, start + 6));
+  const id = String(scene.id || `mg_${Date.now().toString(36)}`);
+  const isKo = String(lang || 'ko').startsWith('ko');
+  const windowCues = cues.filter((c) => Number(c.end) >= start - 4 && Number(c.start) <= end + 4);
+  const excerpt = (windowCues.length ? windowCues : cues.slice(0, 8))
+    .map((c) => `[${Math.round(Number(c.start || 0))}s] ${c.en || ''} / ${c.ko || ''}`)
+    .join('\n');
+
+  const resolved = await resolveEffectiveAiConfig({ providerOverride, task: 'motion' });
+  const buildFallback = () => {
+    const nextType = scene.type === 'keyword' ? 'steps' : scene.type === 'steps' ? 'quote' : 'keyword';
+    const base = {
+      id,
+      type: nextType,
+      start,
+      end,
+      accent: scene.accent || MOTION_ACCENTS[0],
+      evidenceCueIds: findEvidenceCueIds({ start, end }, cues),
+    };
+    if (nextType === 'steps') {
+      return {
+        ...base,
+        title: isKo ? '핵심 흐름 요약' : 'Key progression',
+        steps: [
+          { icon: 'Compass', label: isKo ? '배경' : 'Context', note: isKo ? '출발점' : 'Starting point' },
+          { icon: 'Layers', label: isKo ? '핵심 전개' : 'Core point', note: isKo ? '근거 정리' : 'Key detail' },
+          { icon: 'Target', label: isKo ? '시사점' : 'Takeaway', note: isKo ? '다음 단계' : 'Next step' },
+        ],
+      };
+    }
+    if (nextType === 'quote') {
+      return {
+        ...base,
+        text: isKo ? '이 구간에서 가장 중요한 관점을 한 문장으로 정리한 카드입니다.' : 'Distilled takeaway synthesizing the main idea of this segment.',
+        author: meta.channel || meta.title || '',
+      };
+    }
+    return {
+      ...base,
+      term: isKo ? '핵심 개념 정리' : 'Core concept',
+      definition: isKo ? '자막 문장을 그대로 반복하지 않고 핵심 구조만 압축했습니다.' : 'Concise structural framing for this segment of the talk.',
+      icon: 'Sparkles',
+      tags: isKo ? ['핵심', '맥락'] : ['Key', 'Context'],
+    };
+  };
+
+  if (resolved.provider === 'mock' || cues.length < 2) {
+    const fb = buildFallback();
+    return validateMotionDoc([fb], { duration, maxScenes: 1 })[0] || fb;
+  }
+
+  const prompt = `Rewrite ONE compact editorial motion-graphics card (JSON object only, no markdown) for ${start.toFixed(1)}s–${end.toFixed(1)}s of "${meta.title || ''}".
+Language: ${isKo ? 'Korean (keep proper names)' : lang}.
+Current card type was "${scene.type}". Pick a fresher angle (preferably a different template from "keyword", "steps", "quote", "chapter", or "number" ONLY if the number literally appears in the excerpt).
+NEVER invent conceptual bar charts or copy subtitles verbatim!
+Keep start=${start}, end=${end}, id="${id}", accent="${scene.accent || MOTION_ACCENTS[0]}".
+
+Excerpt:
+${excerpt}`;
+
+  try {
+    const raw = await generateWithProvider({ prompt, task: 'motion', providerOverride, signal, timeoutMs: 60000 });
+    const clean = String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const s = clean.indexOf('{');
+    const e = clean.lastIndexOf('}');
+    if (s >= 0 && e > s) {
+      const obj = JSON.parse(clean.slice(s, e + 1));
+      const audited = auditAndFixMotionScenes([{ ...obj, id, start, end }], cues, { duration, lang });
+      if (audited.scenes.length) return audited.scenes[0];
+    }
+  } catch {
+    // fall through to deterministic fallback
+  }
+  const fb = buildFallback();
+  return validateMotionDoc([fb], { duration, maxScenes: 1 })[0] || fb;
+}
