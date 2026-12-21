@@ -1,6 +1,6 @@
 {
-  "description_en": "Deterministic local-first video transcript extractor and study player (yt-dlp, Whisper, SRT/VTT/ASS, burn-in) with MCP tools for your own Claude.",
-  "description_ko": "영상 링크 하나로 자막·대본을 결정적으로 추출하고, MCP로 내 Claude를 연결해 번역·요약·복습·모션 설명 영상까지 공부하는 로컬 도구.",
+  "description_en": "Every English-only video, subtitled in your language by your own Claude. A local, personal study player (no AI inside, no API keys).",
+  "description_ko": "영어로만 된 영상, 내 Claude가 한국어 자막으로. 내 컴퓨터에서만 도는 개인 공부용 플레이어.",
   "homepage": "https://github.com/woocheol33/subdrop",
   "topics": [
     "subtitles",
@@ -11,10 +11,10 @@
     "mlx-whisper",
     "language-learning",
     "korean",
-    "anki",
     "mcp",
     "claude-code",
     "local-first",
-    "open-source"
+    "open-source",
+    "translation"
   ]
 }

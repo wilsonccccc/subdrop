@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "mcpName": "io.github.woocheol33/subdrop",
   "private": false,
-  "description": "Deterministic local-first video transcript extractor and study player (yt-dlp, Whisper, SRT/VTT/ASS, burn-in) with MCP tools for your own Claude.",
+  "description": "Every English-only video, subtitled in your language by your own Claude. A local, personal study player (no AI inside, no API keys).",
   "author": "UCHAL <woocheol33@users.noreply.github.com>",
   "homepage": "https://github.com/woocheol33/subdrop#readme",
   "bugs": {
@@ -21,13 +21,11 @@
   "keywords": [
     "subtitles",
     "bilingual-captions",
-    "motion-graphics",
     "video-learning",
     "language-learning",
     "youtube-transcript",
     "whisper",
     "mlx-whisper",
-    "anki-csv",
     "mcp",
     "mcp-server",
     "claude-code",
