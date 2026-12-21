@@ -1,0 +1,14 @@
+{
+  "name": "@subdrop/element",
+  "version": "0.2.0",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/subdrop-reader.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./dist/subdrop-reader.js"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+name: Bug report / 버그 제보
+description: Report a bug in subdrop
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened? / 어떤 문제가 있었나요?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce / 재현 방법
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: OS & Node version (e.g. macOS arm64, Node 22.13)

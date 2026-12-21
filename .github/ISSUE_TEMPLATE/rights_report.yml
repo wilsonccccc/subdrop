@@ -1,0 +1,9 @@
+name: Rights or content report / 권리 문제 신고
+description: Report a copyright, attribution, or trademark issue
+body:
+  - type: textarea
+    id: detail
+    attributes:
+      label: Details / 신고 내용 (URL 또는 파일 위치)
+    validations:
+      required: true

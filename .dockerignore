@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+data
+.subdrop
+jobs
+.env
+.env.*
+dist-demo
+docs/qa
+proof
+*.tgz
+*.sqlite*
+.DS_Store

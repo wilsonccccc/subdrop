@@ -1,0 +1,15 @@
+{
+  "name": "subdrop",
+  "owner": {
+    "name": "UCHAL (woocheol33)",
+    "url": "https://github.com/woocheol33/subdrop"
+  },
+  "plugins": [
+    {
+      "name": "subdrop",
+      "source": "./plugins/subdrop",
+      "description": "Create bilingual study transcripts, cited summaries, Anki notes, and motion-graphics scene plans from any public video link.",
+      "version": "0.2.0"
+    }
+  ]
+}

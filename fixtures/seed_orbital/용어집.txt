@@ -1,0 +1,32 @@
+[사용자 지정 브랜드 용어 (반드시 고정)]
+Moon Base -> 달 기지
+Lunar Outpost -> 루나 아웃포스트
+Intuitive Machines -> 인튜이티브 머신스
+Blue Origin -> 블루 오리진
+Astrolab -> 아스트로랩
+
+[화자] NASA 관계자와 내레이션 등 여러 화자가 일반 대중에게 하는 홍보 발언. 시청자를 높이는 구어체 존댓말(합니다체 중심)을 쓰고, 구호성 문장은 짧고 힘 있게. "we"는 "우리"
+[주제] NASA가 협력 기업들과 함께 달에 돌아가 상주 거점인 달 기지를 짓겠다는 계획 소개
+[용어]
+NASA -> NASA
+America -> 미국
+American astronauts -> 미국 우주비행사
+moon / lunar -> 달
+lunar surface -> 달 표면
+Moon Base -> 달 기지
+moon base elements -> 달 기지 구성 장비
+Phase 1 -> 1단계
+infrastructure -> 기반 시설
+robotic landers -> 무인 착륙선
+rovers -> 로버(탐사 차량)
+enduring presence -> 지속적인 거점 (문맥상 "오래 머물 터전")
+going back to stay -> 이번에는 머물기 위해 돌아갑니다
+Blue Origin -> 블루 오리진
+Astrolab -> 아스트로랩
+Lunar Outpost -> 루나 아웃포스트
+Astrobotic -> 애스트로보틱
+Firefly -> 파이어플라이
+Intuitive Machines -> 인튜이티브 머신스
+[주의]
+"from now to We want"는 기간의 끝 연도가 누락됨. 추측해 넣지 말고 음성 확인
+"we're going to build on the knowledge"는 뒤가 끊겼을 수 있으니 음성 확인

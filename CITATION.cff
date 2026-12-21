@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: subdrop
+message: If you use subdrop in research or education, please cite it as below.
+type: software
+authors:
+  - alias: UCHAL (woocheol33)
+license: MIT
+version: 0.2.0
+repository-code: https://github.com/woocheol33/subdrop

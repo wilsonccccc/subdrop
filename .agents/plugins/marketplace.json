@@ -1,0 +1,7 @@
+{
+  "name": "subdrop",
+  "owner": { "name": "UCHAL (woocheol33)", "url": "https://github.com/woocheol33/subdrop" },
+  "plugins": [
+    { "name": "subdrop", "source": "./plugins/subdrop", "version": "0.2.0" }
+  ]
+}

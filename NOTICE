@@ -1,0 +1,23 @@
+subdrop — Notice & Attributions
+
+Copyright (c) 2026 UCHAL (woocheol33)
+Licensed under the MIT License (see LICENSE).
+
+Character artwork:
+- public/brand/duo/*.jpg (masked black cat and mint husky vinyl figures):
+  original artwork by the author (AI-assisted), licensed under MIT.
+
+Bundled fonts & icons (see THIRD_PARTY_NOTICES.md for full details):
+- Pretendard Variable (SIL OFL 1.1)
+- JetBrains Mono (SIL OFL 1.1)
+- Lucide Icons (ISC)
+
+External tools invoked optionally as separate subprocesses (not bundled):
+- yt-dlp (Unlicense)
+- FFmpeg / ffprobe (LGPL / GPL depending on user build)
+- Whisper / mlx-whisper / faster-whisper / whisper.cpp (MIT)
+
+Public-domain sample media:
+- fixtures/seed_orbital/* and local NASA sample clip:
+  Video: NASA (public domain), https://www.youtube.com/watch?v=IwZVXmQdX1E
+  No NASA insignia or endorsement is implied.

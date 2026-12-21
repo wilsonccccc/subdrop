@@ -1,0 +1,975 @@
+[
+ {
+  "start": 0,
+  "end": 3.28,
+  "en": "This is the moment where we should all start believing again.",
+  "text": "This is the moment where we should all start believing again.",
+  "lang": "en",
+  "w": [
+   [
+    "This",
+    0,
+    1.14
+   ],
+   [
+    "is",
+    1.14,
+    1.26
+   ],
+   [
+    "the",
+    1.26,
+    1.42
+   ],
+   [
+    "moment",
+    1.42,
+    1.66
+   ],
+   [
+    "where",
+    1.66,
+    1.86
+   ],
+   [
+    "we",
+    1.86,
+    2
+   ],
+   [
+    "should",
+    2,
+    2.16
+   ],
+   [
+    "all",
+    2.16,
+    2.28
+   ],
+   [
+    "start",
+    2.28,
+    2.54
+   ],
+   [
+    "believing",
+    2.54,
+    2.84
+   ],
+   [
+    "again.",
+    2.84,
+    3.28
+   ]
+  ]
+ },
+ {
+  "start": 3.58,
+  "end": 4.7,
+  "en": "Now bound for the moon!",
+  "text": "Now bound for the moon!",
+  "lang": "en",
+  "w": [
+   [
+    "Now",
+    3.58,
+    3.74
+   ],
+   [
+    "bound",
+    3.74,
+    4.04
+   ],
+   [
+    "for",
+    4.04,
+    4.36
+   ],
+   [
+    "the",
+    4.36,
+    4.46
+   ],
+   [
+    "moon!",
+    4.46,
+    4.7
+   ]
+  ]
+ },
+ {
+  "start": 5.4,
+  "end": 8.62,
+  "en": "America is returning to the moon to build a moon base.",
+  "text": "America is returning to the moon to build a moon base.",
+  "lang": "en",
+  "w": [
+   [
+    "America",
+    5.4,
+    5.66
+   ],
+   [
+    "is",
+    5.66,
+    5.92
+   ],
+   [
+    "returning",
+    5.92,
+    6.22
+   ],
+   [
+    "to",
+    6.22,
+    6.48
+   ],
+   [
+    "the",
+    6.48,
+    6.54
+   ],
+   [
+    "moon",
+    6.54,
+    6.74
+   ],
+   [
+    "to",
+    6.74,
+    7.1
+   ],
+   [
+    "build",
+    7.1,
+    7.54
+   ],
+   [
+    "a",
+    7.54,
+    8
+   ],
+   [
+    "moon",
+    8,
+    8.22
+   ],
+   [
+    "base.",
+    8.22,
+    8.62
+   ]
+  ]
+ },
+ {
+  "start": 8.88,
+  "end": 10.62,
+  "en": "NASA has selected Blue Origin.",
+  "text": "NASA has selected Blue Origin.",
+  "lang": "en",
+  "w": [
+   [
+    "NASA",
+    8.88,
+    9.1
+   ],
+   [
+    "has",
+    9.1,
+    9.34
+   ],
+   [
+    "selected",
+    9.34,
+    9.84
+   ],
+   [
+    "Blue",
+    9.84,
+    10.24
+   ],
+   [
+    "Origin.",
+    10.24,
+    10.62
+   ]
+  ]
+ },
+ {
+  "start": 10.92,
+  "end": 12.9,
+  "en": "Astrolab, Lunar Outpost.",
+  "text": "Astrolab, Lunar Outpost.",
+  "lang": "en",
+  "w": [
+   [
+    "Astrolab,",
+    10.92,
+    11.5
+   ],
+   [
+    "Lunar",
+    11.82,
+    12.1
+   ],
+   [
+    "Outpost.",
+    12.1,
+    12.9
+   ]
+  ],
+  "rawText": "Astrali, Lunar Outpost."
+ },
+ {
+  "start": 13.26,
+  "end": 16.8,
+  "en": "Congratulations to Astrobotic, Firefly, and Intuitive Machines.",
+  "text": "Congratulations to Astrobotic, Firefly, and Intuitive Machines.",
+  "lang": "en",
+  "w": [
+   [
+    "Congratulations",
+    13.26,
+    13.84
+   ],
+   [
+    "to",
+    13.84,
+    14.56
+   ],
+   [
+    "Astrobotic,",
+    14.56,
+    15.26
+   ],
+   [
+    "Firefly,",
+    15.5,
+    15.84
+   ],
+   [
+    "and",
+    16.1,
+    16.1
+   ],
+   [
+    "Intuitive",
+    16.1,
+    16.2
+   ],
+   [
+    "Machines.",
+    16.2,
+    16.8
+   ]
+  ],
+  "rawText": "Congratulations to Astrobotic, Firefly, and Toyota Machines."
+ },
+ {
+  "start": 17.34,
+  "end": 18.26,
+  "en": "Great progress.",
+  "text": "Great progress.",
+  "lang": "en",
+  "w": [
+   [
+    "Great",
+    17.34,
+    17.72
+   ],
+   [
+    "progress.",
+    17.72,
+    18.26
+   ]
+  ]
+ },
+ {
+  "start": 18.5,
+  "end": 23.4,
+  "en": "Being able to see moon base elements getting to the finish line is just awesome.",
+  "text": "Being able to see moon base elements getting to the finish line is just awesome.",
+  "lang": "en",
+  "w": [
+   [
+    "Being",
+    18.5,
+    18.62
+   ],
+   [
+    "able",
+    18.62,
+    18.8
+   ],
+   [
+    "to",
+    18.8,
+    18.98
+   ],
+   [
+    "see",
+    18.98,
+    19.26
+   ],
+   [
+    "moon",
+    19.26,
+    20.02
+   ],
+   [
+    "base",
+    20.02,
+    20.28
+   ],
+   [
+    "elements",
+    20.28,
+    20.92
+   ],
+   [
+    "getting",
+    20.92,
+    21.26
+   ],
+   [
+    "to",
+    21.26,
+    21.58
+   ],
+   [
+    "the",
+    21.58,
+    21.7
+   ],
+   [
+    "finish",
+    21.7,
+    22
+   ],
+   [
+    "line",
+    22,
+    22.24
+   ],
+   [
+    "is",
+    22.24,
+    22.84
+   ],
+   [
+    "just",
+    22.84,
+    22.96
+   ],
+   [
+    "awesome.",
+    22.96,
+    23.4
+   ]
+  ]
+ },
+ {
+  "start": 25.78,
+  "end": 29.02,
+  "en": "Phase 1 is all about getting to the moon reliably.",
+  "text": "Phase 1 is all about getting to the moon reliably.",
+  "lang": "en",
+  "w": [
+   [
+    "Phase",
+    25.78,
+    26.32
+   ],
+   [
+    "1",
+    26.32,
+    26.64
+   ],
+   [
+    "is",
+    26.64,
+    26.98
+   ],
+   [
+    "all",
+    26.98,
+    27.22
+   ],
+   [
+    "about",
+    27.22,
+    27.56
+   ],
+   [
+    "getting",
+    27.56,
+    27.94
+   ],
+   [
+    "to",
+    27.94,
+    28.22
+   ],
+   [
+    "the",
+    28.22,
+    28.34
+   ],
+   [
+    "moon",
+    28.34,
+    28.58
+   ],
+   [
+    "reliably.",
+    28.58,
+    29.02
+   ]
+  ],
+  "rawText": "Phase 1 is all about getting to the moon realigned."
+ },
+ {
+  "start": 29.02,
+  "end": 31.56,
+  "en": "We're going to experiment with new technologies",
+  "text": "We're going to experiment with new technologies",
+  "lang": "en",
+  "w": [
+   [
+    "We're",
+    29.02,
+    29.58
+   ],
+   [
+    "going",
+    29.58,
+    29.7
+   ],
+   [
+    "to",
+    29.7,
+    29.8
+   ],
+   [
+    "experiment",
+    29.8,
+    30.28
+   ],
+   [
+    "with",
+    30.28,
+    30.8
+   ],
+   [
+    "new",
+    30.8,
+    30.94
+   ],
+   [
+    "technologies",
+    30.94,
+    31.56
+   ]
+  ]
+ },
+ {
+  "start": 31.56,
+  "end": 36.36,
+  "en": "and we're going to actually start the infrastructure in this phase that goes from now to",
+  "text": "and we're going to actually start the infrastructure in this phase that goes from now to",
+  "lang": "en",
+  "w": [
+   [
+    "and",
+    31.56,
+    32.1
+   ],
+   [
+    "we're",
+    32.1,
+    32.42
+   ],
+   [
+    "going",
+    32.42,
+    32.5
+   ],
+   [
+    "to",
+    32.5,
+    32.56
+   ],
+   [
+    "actually",
+    32.56,
+    32.84
+   ],
+   [
+    "start",
+    32.84,
+    33.16
+   ],
+   [
+    "the",
+    33.16,
+    33.34
+   ],
+   [
+    "infrastructure",
+    33.34,
+    33.86
+   ],
+   [
+    "in",
+    33.86,
+    34.34
+   ],
+   [
+    "this",
+    34.34,
+    34.52
+   ],
+   [
+    "phase",
+    34.52,
+    34.82
+   ],
+   [
+    "that",
+    34.82,
+    35.1
+   ],
+   [
+    "goes",
+    35.1,
+    35.3
+   ],
+   [
+    "from",
+    35.3,
+    35.56
+   ],
+   [
+    "now",
+    35.56,
+    36.08
+   ],
+   [
+    "to",
+    36.08,
+    36.36
+   ]
+  ],
+  "rawText": "and we're going to actually start the infrastructure in this space that goes from now to"
+ },
+ {
+  "start": 36.36,
+  "end": 38.56,
+  "en": "We want to learn",
+  "text": "We want to learn",
+  "lang": "en",
+  "w": [
+   [
+    "We",
+    36.36,
+    37.06
+   ],
+   [
+    "want",
+    37.06,
+    38.2
+   ],
+   [
+    "to",
+    38.2,
+    38.32
+   ],
+   [
+    "learn",
+    38.32,
+    38.56
+   ]
+  ]
+ },
+ {
+  "start": 38.56,
+  "end": 41.36,
+  "en": "we want to experiment and we're going to build on the knowledge",
+  "text": "we want to experiment and we're going to build on the knowledge",
+  "lang": "en",
+  "w": [
+   [
+    "we",
+    38.56,
+    38.96
+   ],
+   [
+    "want",
+    38.96,
+    39.08
+   ],
+   [
+    "to",
+    39.08,
+    39.18
+   ],
+   [
+    "experiment",
+    39.18,
+    39.6
+   ],
+   [
+    "and",
+    39.6,
+    39.98
+   ],
+   [
+    "we're",
+    39.98,
+    40.12
+   ],
+   [
+    "going",
+    40.12,
+    40.24
+   ],
+   [
+    "to",
+    40.24,
+    40.3
+   ],
+   [
+    "build",
+    40.3,
+    40.54
+   ],
+   [
+    "on",
+    40.54,
+    40.76
+   ],
+   [
+    "the",
+    40.76,
+    40.88
+   ],
+   [
+    "knowledge",
+    40.88,
+    41.36
+   ]
+  ]
+ },
+ {
+  "start": 41.36,
+  "end": 46.06,
+  "en": "American astronauts will return to the lunar surface for America",
+  "text": "American astronauts will return to the lunar surface for America",
+  "lang": "en",
+  "w": [
+   [
+    "American",
+    41.36,
+    41.98
+   ],
+   [
+    "astronauts",
+    41.98,
+    42.68
+   ],
+   [
+    "will",
+    42.68,
+    42.98
+   ],
+   [
+    "return",
+    42.98,
+    43.4
+   ],
+   [
+    "to",
+    43.4,
+    43.76
+   ],
+   [
+    "the",
+    43.76,
+    44.18
+   ],
+   [
+    "lunar",
+    44.18,
+    44.74
+   ],
+   [
+    "surface",
+    44.74,
+    45.3
+   ],
+   [
+    "for",
+    45.3,
+    45.66
+   ],
+   [
+    "America",
+    45.66,
+    46.06
+   ]
+  ],
+  "rawText": "American astronauts will return to the blunder surface for America"
+ },
+ {
+  "start": 46.06,
+  "end": 50.64,
+  "en": "No aim is too high, no journeys too far, no challenges too tough.",
+  "text": "No aim is too high, no journeys too far, no challenges too tough.",
+  "lang": "en",
+  "w": [
+   [
+    "No",
+    46.06,
+    46.4
+   ],
+   [
+    "aim",
+    46.4,
+    46.62
+   ],
+   [
+    "is",
+    46.62,
+    46.82
+   ],
+   [
+    "too",
+    46.82,
+    46.98
+   ],
+   [
+    "high,",
+    46.98,
+    47.28
+   ],
+   [
+    "no",
+    47.28,
+    47.54
+   ],
+   [
+    "journeys",
+    47.54,
+    47.94
+   ],
+   [
+    "too",
+    47.94,
+    48.46
+   ],
+   [
+    "far,",
+    48.46,
+    48.88
+   ],
+   [
+    "no",
+    48.88,
+    49.28
+   ],
+   [
+    "challenges",
+    49.28,
+    49.88
+   ],
+   [
+    "too",
+    49.88,
+    50.2
+   ],
+   [
+    "tough.",
+    50.2,
+    50.64
+   ]
+  ],
+  "rawText": "No aim is too high no journeys too far no challenges too tough"
+ },
+ {
+  "start": 50.64,
+  "end": 53.5,
+  "en": "We will launch our robotic landers our rovers",
+  "text": "We will launch our robotic landers our rovers",
+  "lang": "en",
+  "w": [
+   [
+    "We",
+    50.64,
+    50.98
+   ],
+   [
+    "will",
+    50.98,
+    51.2
+   ],
+   [
+    "launch",
+    51.2,
+    51.62
+   ],
+   [
+    "our",
+    51.62,
+    51.82
+   ],
+   [
+    "robotic",
+    51.82,
+    52.26
+   ],
+   [
+    "landers",
+    52.26,
+    52.78
+   ],
+   [
+    "our",
+    52.78,
+    52.98
+   ],
+   [
+    "rovers",
+    52.98,
+    53.5
+   ]
+  ]
+ },
+ {
+  "start": 53.5,
+  "end": 58.1,
+  "en": "and begin establishing that enduring presence on the lunar surface the moon base",
+  "text": "and begin establishing that enduring presence on the lunar surface the moon base",
+  "lang": "en",
+  "w": [
+   [
+    "and",
+    53.5,
+    53.94
+   ],
+   [
+    "begin",
+    53.94,
+    54.24
+   ],
+   [
+    "establishing",
+    54.24,
+    54.88
+   ],
+   [
+    "that",
+    54.88,
+    55.12
+   ],
+   [
+    "enduring",
+    55.12,
+    55.38
+   ],
+   [
+    "presence",
+    55.38,
+    55.88
+   ],
+   [
+    "on",
+    55.88,
+    56.14
+   ],
+   [
+    "the",
+    56.14,
+    56.24
+   ],
+   [
+    "lunar",
+    56.24,
+    56.4
+   ],
+   [
+    "surface",
+    56.4,
+    56.94
+   ],
+   [
+    "the",
+    56.94,
+    57.42
+   ],
+   [
+    "moon",
+    57.42,
+    57.8
+   ],
+   [
+    "base",
+    57.8,
+    58.1
+   ]
+  ]
+ },
+ {
+  "start": 58.1,
+  "end": 60.98,
+  "en": "because this time we are going back to stay.",
+  "text": "because this time we are going back to stay.",
+  "lang": "en",
+  "w": [
+   [
+    "because",
+    58.1,
+    58.72
+   ],
+   [
+    "this",
+    58.72,
+    59.02
+   ],
+   [
+    "time",
+    59.02,
+    59.4
+   ],
+   [
+    "we",
+    59.4,
+    59.86
+   ],
+   [
+    "are",
+    59.86,
+    60
+   ],
+   [
+    "going",
+    60,
+    60.28
+   ],
+   [
+    "back",
+    60.28,
+    60.48
+   ],
+   [
+    "to",
+    60.48,
+    60.7
+   ],
+   [
+    "stay.",
+    60.7,
+    60.98
+   ]
+  ]
+ }
+]

@@ -1,0 +1,20 @@
+name: Publish MCP Registry
+
+on:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify version parity
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          SRV_VER=$(node -p "require('./server.json').version")
+          test "$PKG_VER" = "$SRV_VER"
+      - name: Publish manually after approval
+        run: echo "Run mcp-publisher publish once npm latest matches release tag."

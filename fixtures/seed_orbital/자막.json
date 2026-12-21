@@ -1,0 +1,275 @@
+{
+ "id": "nasa-runa",
+ "meta": {
+  "title": "NASA Moon Base: The First Six Months",
+  "duration": 67,
+  "channel": "NASA (Public Domain)",
+  "sourceLang": "en",
+  "targetLang": "ko"
+ },
+ "cues": [
+  {
+   "start": 0,
+   "end": 3.58,
+   "ko": "바로 지금이 우리 모두가\n다시 믿기 시작할 순간입니다",
+   "en": "This is the moment where we should all start believing again.",
+   "si": 0,
+   "wf": 0,
+   "wt": 10,
+   "wEnd": 3.28
+  },
+  {
+   "start": 3.58,
+   "end": 5.4,
+   "ko": "이제 달을 향해!",
+   "en": "Now bound for the moon!",
+   "si": 1,
+   "wf": 0,
+   "wt": 4,
+   "wEnd": 4.7
+  },
+  {
+   "start": 5.4,
+   "end": 6.74,
+   "ko": "미국이 달로 돌아갑니다",
+   "en": "America is returning to the moon",
+   "si": 2,
+   "wf": 0,
+   "wt": 5,
+   "wEnd": 6.74
+  },
+  {
+   "start": 6.74,
+   "end": 8.88,
+   "ko": "달 기지를 짓기 위해서죠",
+   "en": "to build a moon base.",
+   "si": 2,
+   "wf": 6,
+   "wt": 10,
+   "wEnd": 8.62
+  },
+  {
+   "start": 8.88,
+   "end": 10.92,
+   "ko": "NASA는 블루\n오리진을 선정했습니다",
+   "en": "NASA has selected Blue Origin.",
+   "si": 3,
+   "wf": 0,
+   "wt": 4,
+   "wEnd": 10.62
+  },
+  {
+   "start": 10.92,
+   "end": 13.26,
+   "ko": "아스트로랩, 루나 아웃포스트",
+   "en": "Astrolab, Lunar Outpost.",
+   "si": 4,
+   "wf": 0,
+   "wt": 2,
+   "wEnd": 12.9
+  },
+  {
+   "start": 13.26,
+   "end": 16.2,
+   "ko": "애스트로보틱, 파이어플라이\n그리고 인튜이티브 머신스",
+   "en": "Congratulations to Astrobotic, Firefly, and Intuitive",
+   "si": 5,
+   "wf": 0,
+   "wt": 5,
+   "wEnd": 16.2
+  },
+  {
+   "start": 16.2,
+   "end": 17.34,
+   "ko": "축하합니다",
+   "en": "Machines.",
+   "si": 5,
+   "wf": 6,
+   "wt": 6,
+   "wEnd": 16.8
+  },
+  {
+   "start": 17.34,
+   "end": 18.5,
+   "ko": "대단한 진전입니다",
+   "en": "Great progress.",
+   "si": 6,
+   "wf": 0,
+   "wt": 1,
+   "wEnd": 18.26
+  },
+  {
+   "start": 18.5,
+   "end": 22.24,
+   "ko": "달 기지 구성 장비가\n완성을 앞둔 모습을 보니",
+   "en": "Being able to see moon base elements getting to the finish line",
+   "si": 7,
+   "wf": 0,
+   "wt": 11,
+   "wEnd": 22.24
+  },
+  {
+   "start": 22.24,
+   "end": 23.94,
+   "ko": "정말 멋집니다",
+   "en": "is just awesome.",
+   "si": 7,
+   "wf": 12,
+   "wt": 14,
+   "wEnd": 23.4
+  },
+  {
+   "start": 25.78,
+   "end": 29.02,
+   "ko": "1단계의 핵심은\n달에 안정적으로 가는 겁니다",
+   "en": "Phase 1 is all about getting to the moon reliably.",
+   "si": 8,
+   "wf": 0,
+   "wt": 9,
+   "wEnd": 29.02
+  },
+  {
+   "start": 29.02,
+   "end": 31.56,
+   "ko": "우리는 새로운 기술을\n시험할 겁니다",
+   "en": "We're going to experiment with new technologies",
+   "si": 9,
+   "wf": 0,
+   "wt": 6,
+   "wEnd": 31.56
+  },
+  {
+   "start": 31.56,
+   "end": 34.82,
+   "ko": "그리고 이번 단계에서는\n기반 시설 구축도 시작합니다",
+   "en": "and we're going to actually start the infrastructure in this phase",
+   "si": 10,
+   "wf": 0,
+   "wt": 10,
+   "wEnd": 34.82
+  },
+  {
+   "start": 34.82,
+   "end": 36.36,
+   "ko": "이 단계는 지금부터…",
+   "en": "that goes from now",
+   "si": 10,
+   "wf": 11,
+   "wt": 15,
+   "wEnd": 36.36
+  },
+  {
+   "start": 36.36,
+   "end": 38.56,
+   "ko": "우리는 배우고 싶습니다",
+   "en": "We want to learn",
+   "si": 11,
+   "wf": 0,
+   "wt": 3,
+   "wEnd": 38.56
+  },
+  {
+   "start": 38.56,
+   "end": 39.6,
+   "ko": "실험도 해 보고 싶습니다",
+   "en": "we want to experiment",
+   "si": 12,
+   "wf": 0,
+   "wt": 3,
+   "wEnd": 39.6
+  },
+  {
+   "start": 39.6,
+   "end": 41.36,
+   "ko": "그렇게 쌓은 지식을\n발판 삼아 나아갈 겁니다",
+   "en": "and we're going to build on the knowledge",
+   "si": 12,
+   "wf": 4,
+   "wt": 11,
+   "wEnd": 41.36
+  },
+  {
+   "start": 41.36,
+   "end": 42.68,
+   "ko": "미국 우주비행사들이",
+   "en": "American astronauts",
+   "si": 13,
+   "wf": 0,
+   "wt": 1,
+   "wEnd": 42.68,
+   "원번역": "미국 우주비행사들이\n미국을 위해"
+  },
+  {
+   "start": 42.68,
+   "end": 46.06,
+   "ko": "미국을 위해\n달 표면으로 돌아갑니다",
+   "en": "will return to the lunar surface for America",
+   "si": 13,
+   "wf": 2,
+   "wt": 9,
+   "wEnd": 46.06,
+   "원번역": "달 표면으로 돌아갑니다"
+  },
+  {
+   "start": 46.06,
+   "end": 48.88,
+   "ko": "너무 높은 목표도\n너무 먼 여정도 없습니다",
+   "en": "No aim is too high, no journeys too far,",
+   "si": 14,
+   "wf": 0,
+   "wt": 8,
+   "wEnd": 48.88
+  },
+  {
+   "start": 48.88,
+   "end": 50.64,
+   "ko": "너무 힘든 도전도 없습니다",
+   "en": "no challenges too tough.",
+   "si": 14,
+   "wf": 9,
+   "wt": 12,
+   "wEnd": 50.64
+  },
+  {
+   "start": 50.64,
+   "end": 53.5,
+   "ko": "우리는 무인 착륙선과\n로버를 발사하고",
+   "en": "We will launch our robotic landers our rovers",
+   "si": 15,
+   "wf": 0,
+   "wt": 7,
+   "wEnd": 53.5
+  },
+  {
+   "start": 53.5,
+   "end": 56.94,
+   "ko": "달 표면에 오래 머물 터전인",
+   "en": "and begin establishing that enduring presence on the lunar surface",
+   "si": 16,
+   "wf": 0,
+   "wt": 9,
+   "wEnd": 56.94,
+   "원번역": "달 표면에 오래 머물 터전,"
+  },
+  {
+   "start": 56.94,
+   "end": 58.1,
+   "ko": "달 기지를 세우기 시작할 겁니다",
+   "en": "the moon base",
+   "si": 16,
+   "wf": 10,
+   "wt": 12,
+   "wEnd": 58.1
+  },
+  {
+   "start": 58.1,
+   "end": 61.48,
+   "ko": "이번에는 머물기 위해\n돌아가니까요",
+   "en": "because this time we are going back to stay.",
+   "si": 17,
+   "wf": 0,
+   "wt": 8,
+   "wEnd": 60.98
+  }
+ ]
+}

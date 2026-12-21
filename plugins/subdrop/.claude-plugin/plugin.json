@@ -1,0 +1,9 @@
+{
+  "name": "subdrop",
+  "version": "0.2.0",
+  "description": "Make a bilingual study transcript from a video link.",
+  "author": { "name": "UCHAL (woocheol33)" },
+  "license": "MIT",
+  "skills": ["./skills/subdrop"],
+  "mcpServers": { "subdrop": { "command": "npx", "args": ["-y", "subdrop", "mcp"] } }
+}

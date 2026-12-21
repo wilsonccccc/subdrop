@@ -1,0 +1,100 @@
+[
+ {
+  "start": 8.9,
+  "end": 16.2,
+  "type": "목록",
+  "title": "NASA가 선정한 여섯 기업",
+  "items": [
+   {
+    "icon": "Building2",
+    "text": "블루 오리진"
+   },
+   {
+    "icon": "Building2",
+    "text": "아스트로랩"
+   },
+   {
+    "icon": "Building2",
+    "text": "루나 아웃포스트"
+   },
+   {
+    "icon": "Building2",
+    "text": "애스트로보틱"
+   },
+   {
+    "icon": "Building2",
+    "text": "파이어플라이"
+   },
+   {
+    "icon": "Building2",
+    "text": "인튜이티브 머신스"
+   }
+  ]
+ },
+ {
+  "start": 18.5,
+  "end": 24.8,
+  "type": "구조",
+  "title": "달 기지를 이루는 장비",
+  "center": {
+   "icon": "Globe",
+   "label": "달 기지"
+  },
+  "parts": [
+   {
+    "icon": "Rocket",
+    "label": "무인 착륙선"
+   },
+   {
+    "icon": "Bot",
+    "label": "로버"
+   }
+  ]
+ },
+ {
+  "start": 36.4,
+  "end": 42.4,
+  "type": "흐름",
+  "title": "배움이 다음 발판으로",
+  "steps": [
+   {
+    "icon": "Wrench",
+    "label": "시험·실험",
+    "note": "직접 해 보기"
+   },
+   {
+    "icon": "Database",
+    "label": "지식 축적",
+    "note": "배운 것 쌓기"
+   },
+   {
+    "icon": "TrendingUp",
+    "label": "다음 도약",
+    "note": "발판 삼아 전진"
+   }
+  ]
+ },
+ {
+  "start": 50.8,
+  "end": 59.8,
+  "type": "흐름",
+  "title": "머물기 위한 달 기지",
+  "steps": [
+   {
+    "icon": "Rocket",
+    "label": "발사",
+    "note": "무인 착륙선·로버"
+   },
+   {
+    "icon": "Blocks",
+    "label": "건설 시작",
+    "note": "달 기지 세우기"
+   },
+   {
+    "icon": "Clock",
+    "label": "오래 머물기",
+    "note": "달 표면의 터전"
+   }
+  ]
+ }
+]

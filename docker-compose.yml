@@ -1,0 +1,14 @@
+services:
+  subdrop:
+    build: .
+    ports:
+      - "127.0.0.1:8830:8830"
+    environment:
+      - PORT=8830
+      - SUBDROP_DATA_DIR=/home/node/.subdrop
+    volumes:
+      - subdrop-data:/home/node/.subdrop
+    restart: unless-stopped
+
+volumes:
+  subdrop-data:

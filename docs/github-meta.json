@@ -1,0 +1,21 @@
+{
+  "description_en": "Local-first bilingual video study tool with synced captions, cited Q&A, Anki notes, and motion-graphics mix.",
+  "description_ko": "아래 자막·요약·Q&A·모션그래픽 믹스를 한 번에 다루는 로컬 우선 이중언어 영상 학습 도구.",
+  "homepage": "",
+  "topics": [
+    "subtitles",
+    "bilingual-captions",
+    "motion-graphics",
+    "video-learning",
+    "korean",
+    "whisper",
+    "mlx-whisper",
+    "ffmpeg",
+    "anki",
+    "mcp",
+    "mcp-server",
+    "claude-code",
+    "local-first",
+    "open-source"
+  ]
+}

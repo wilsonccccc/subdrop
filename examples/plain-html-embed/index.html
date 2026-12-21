@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>subdrop-reader example</title></head>
+<body style="max-width:720px;margin:40px auto;padding:0 16px">
+  <subdrop-reader id="reader"></subdrop-reader>
+  <script type="module">
+    import './subdrop-reader.js';
+    document.getElementById('reader').doc = {
+      title: 'NASA Moon Base: The First Six Months',
+      attribution: 'Video: NASA (public domain)',
+      chapters: [{ no: 1, start: 0, title: 'Overview' }],
+      cues: [
+        { start: 0, end: 3.5, ko: '바로 지금이 다시 믿기 시작할 순간입니다.', en: 'This is the moment where we should all start believing again.' },
+        { start: 25.7, end: 29, ko: '1단계의 핵심은 달에 안정적으로 가는 겁니다.', en: 'Phase 1 is all about getting to the moon reliably.' }
+      ]
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "subdrop",
+  "version": "0.2.0",
+  "description": "Local-first bilingual video study tool with below-player captions, cited Q&A, Anki notes, and motion-graphics mix.",
+  "author": { "name": "UCHAL (woocheol33)", "url": "https://github.com/woocheol33/subdrop" },
+  "license": "MIT",
+  "skills": ["./plugins/subdrop/skills/subdrop"],
+  "mcpServers": { "subdrop": { "command": "npx", "args": ["-y", "subdrop", "mcp"] } }
+}

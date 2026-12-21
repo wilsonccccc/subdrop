@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: subdrop local API
+  version: 0.2.0
+  description: Loopback-only API guarded by Host allowlist and X-Subdrop-Token (~/.subdrop/token).
+servers:
+  - url: http://127.0.0.1:8830
+paths:
+  /api/health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: OK
+  /api/projects:
+    get:
+      summary: List paginated projects
+      responses:
+        "200":
+          description: Project list
+    post:
+      summary: Create project from URL
+      responses:
+        "201":
+          description: Created
+  /api/projects/{id}:
+    get:
+      summary: Fetch full study bundle
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Study bundle
+  /api/projects/{id}/motion:
+    get:
+      summary: Read motion-graphics scenes
+      responses:
+        "200":
+          description: Scenes list
+    put:
+      summary: Save validated motion-graphics scenes
+      responses:
+        "200":
+          description: Saved
+  /api/projects/{id}/motion/export:
+    post:
+      summary: Export 16:9 or native 9:16 MP4 (disabled for personal_study)
+      responses:
+        "202":
+          description: Export queued
+        "403":
+          description: Disabled for personal-study source
+  /api/ai/config:
+    get:
+      summary: Read public AI settings (masked keys)
+      responses:
+        "200":
+          description: AI settings
+    put:
+      summary: Update AI settings (rejects executable/model paths)
+      responses:
+        "200":
+          description: Updated
+  /api/ai/test:
+    post:
+      summary: Test AI provider connection (never sends stored keys to caller baseUrl)
+      responses:
+        "200":
+          description: Verified
