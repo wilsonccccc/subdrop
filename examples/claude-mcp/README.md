@@ -3,11 +3,11 @@
 Preview registration safely:
 
 ```bash
-npx subdrop setup --dry-run
+npx -y github:woocheol33/subdrop setup --dry-run
 ```
 
 Then register:
 
 ```bash
-npx subdrop setup
+npx -y github:woocheol33/subdrop setup
 ```

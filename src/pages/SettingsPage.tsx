@@ -54,8 +54,8 @@ export function SettingsPage({ dict, lang, onToast }: SettingsPageProps) {
         <h2 style={{ margin: 0, fontSize: 16 }}>{dict.settings.connectHeading}</h2>
         <p style={{ margin: 0, fontSize: 13.5, color: 'var(--sub)', lineHeight: 1.5 }}>{dict.settings.connectDesc}</p>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', background: 'var(--muted-bg)', borderRadius: 10, padding: '10px 12px' }}>
-          <code className="mono" style={{ fontSize: 12.5, flex: 1, minWidth: 180 }}>npx -y subdrop@latest setup</code>
-          <button type="button" className="sd-chip" onClick={() => void copyCmd('npx -y subdrop@latest setup')}>
+          <code className="mono" style={{ fontSize: 12.5, flex: 1, minWidth: 180 }}>npx -y github:woocheol33/subdrop setup</code>
+          <button type="button" className="sd-chip" onClick={() => void copyCmd('npx -y github:woocheol33/subdrop setup')}>
             <Copy size={12} /> {dict.claude.copyBtn}
           </button>
         </div>

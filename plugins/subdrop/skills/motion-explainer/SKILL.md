@@ -17,7 +17,7 @@ Check `${SUBDROP_DATA_DIR:-$HOME/.subdrop}/jobs/<projectId>/`:
 - `subtitles.srt` / `subtitles.vtt` — 2-line bilingual captions
 - `source.mp4` — local video file (present for uploads and `own`/`licensed` projects)
 
-If the project isn't processed yet, call `get_video` first via subdrop MCP (or `npx subdrop get '<url>'`).
+If the project isn't processed yet, call `get_video` first via subdrop MCP (or `npx -y github:woocheol33/subdrop get '<url>'`).
 
 ## 2. Rights Gate
 

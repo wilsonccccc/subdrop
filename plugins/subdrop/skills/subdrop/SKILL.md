@@ -20,7 +20,7 @@ description: Study any public video with your local subdrop MCP server — extra
    - `subdrop` rejects unknown IDs, duplicates, empty lines, invalid BCP-47 tags, or mismatched counts — fix any reported IDs and retry.
 4. **Optional summary & chapters:** if the user asks for a summary, call `save_summary` using the same language (`uiLang`: same BCP-47 tag as the user's language; if unclear, use the language of the user's message) with timestamp-grounded `threeLines`, `keyPoints`, `chapters`, `quotes` (verbatim lines only), and `actionItems`.
 5. **Optional notes:** call `save_note` to save useful expressions into the user's local review list.
-6. **Report cleanly:** confirm the target language and translated cue count (`N/N`), and tell the user they can open the local player (`npx subdrop open`) to watch with bilingual subtitles.
+6. **Report cleanly:** confirm the target language and translated cue count (`N/N`), and tell the user they can open the local player (`npx -y github:woocheol33/subdrop open`) to watch with bilingual subtitles.
 
 ## Other workflows
 - **"Quiz me on the last video":** call `get_due_reviews` or `quiz_video` and run an interactive flashcard quiz one question at a time.

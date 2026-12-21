@@ -6,13 +6,13 @@
 
 ```bash
 # Open the local study player (http://127.0.0.1:8830)
-npx subdrop open
+npx -y github:woocheol33/subdrop open
 
 # Or extract timed transcripts headlessly into ./out
-npx subdrop get '<url-or-file>' -o ./out
+npx -y github:woocheol33/subdrop get '<url-or-file>' -o ./out
 ```
 
-`subdrop` opens directly into the working study screen with the NASA public-domain sample loaded. It contains **no AI SDKs or API keys** — connect your own Claude via MCP (`npx -y subdrop@latest setup`) for translation, summaries, Q&A, quizzes, and custom motion explainers.
+`subdrop` opens directly into the working study screen with the NASA public-domain sample loaded. It contains **no AI SDKs or API keys** — connect your own Claude via MCP (`npx -y github:woocheol33/subdrop setup`) for translation, summaries, Q&A, quizzes, and custom motion explainers.
 
 ## CLI Commands
 

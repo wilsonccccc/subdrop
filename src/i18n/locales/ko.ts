@@ -186,7 +186,7 @@ export const ko = {
     kordocSub: 'subdrop 안에는 AI SDK와 API 키가 없습니다. 다운로드·로컬 Whisper 받아쓰기·자막 검증·내보내기만 결정적으로 수행하고, 번역·요약·질의응답·모션 설명 영상은 MCP로 연결된 내 Claude가 처리해요.',
     connectHeading: 'Claude 연결 (MCP)',
     connectDesc: 'Claude Code, Claude Desktop, Cursor, Codex에 subdrop MCP를 등록하세요. subdrop은 어떤 API 키도 저장하지 않습니다.',
-    storageNote: '모든 대본·노트·내보내기는 ~/.subdrop/(권한 0700)에 저장됩니다. `npx subdrop setup --uninstall`로 언제든 해제할 수 있어요.',
+    storageNote: '모든 대본·노트·내보내기는 ~/.subdrop/(권한 0700)에 저장됩니다. `npx -y github:woocheol33/subdrop setup --uninstall`로 언제든 해제할 수 있어요.',
     doctorHeading: '로컬 환경 점검',
     doctorRun: '점검 실행',
   },

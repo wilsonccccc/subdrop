@@ -119,7 +119,7 @@ async function main() {
     for (const r of res.results) {
       console.log(`  [${r.action}] ${r.name}: ${r.configPath}${r.reason ? ` (${r.reason})` : ''}`);
       if (res.dryRun && r.action === 'would-write') {
-        console.log('    + mcpServers.subdrop = { command: "npx", args: ["-y", "subdrop", "mcp"] }');
+        console.log('    + mcpServers.subdrop = { command: "npx", args: ["-y", "github:woocheol33/subdrop", "mcp"] }');
       } else if (res.dryRun && r.action === 'would-remove') {
         console.log('    - mcpServers.subdrop');
       }

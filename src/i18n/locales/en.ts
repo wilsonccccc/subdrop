@@ -186,7 +186,7 @@ export const en = {
     kordocSub: 'subdrop contains zero AI SDKs and zero API keys — it handles deterministic downloading, local Whisper transcription, cue validation, and exports. Your own Claude does translation, summary, Q&A, and motion explainers over MCP.',
     connectHeading: 'Connect Claude (MCP)',
     connectDesc: 'Register subdrop with Claude Code, Claude Desktop, Cursor, or Codex. No API keys are stored inside subdrop.',
-    storageNote: 'All transcripts, notes, and exports stay in ~/.subdrop/ (mode 0700). Remove MCP entries anytime with `npx subdrop setup --uninstall`.',
+    storageNote: 'All transcripts, notes, and exports stay in ~/.subdrop/ (mode 0700). Remove MCP entries anytime with `npx -y github:woocheol33/subdrop setup --uninstall`.',
     doctorHeading: 'System diagnostics',
     doctorRun: 'Run checks',
   },

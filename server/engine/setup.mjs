@@ -21,11 +21,11 @@ export function getClientConfigTargets(homeDir = os.homedir()) {
 
 const MCP_ENTRY = {
   command: 'npx',
-  args: ['-y', 'subdrop', 'mcp'],
+  args: ['-y', 'github:woocheol33/subdrop', 'mcp'],
 };
 
 const CODEX_BLOCK_RE = /\n?\[mcp_servers\.subdrop\][\s\S]*?(?=\n\[|$)/g;
-const CODEX_BLOCK = `\n[mcp_servers.subdrop]\ncommand = "npx"\nargs = ["-y", "subdrop", "mcp"]\n`;
+const CODEX_BLOCK = `\n[mcp_servers.subdrop]\ncommand = "npx"\nargs = ["-y", "github:woocheol33/subdrop", "mcp"]\n`;
 
 function upsertJsonConfig(existingText, uninstall) {
   let obj = {};

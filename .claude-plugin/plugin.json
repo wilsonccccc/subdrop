@@ -5,5 +5,5 @@
   "author": { "name": "UCHAL (woocheol33)", "url": "https://github.com/woocheol33/subdrop" },
   "license": "MIT",
   "skills": ["./plugins/subdrop/skills/subdrop"],
-  "mcpServers": { "subdrop": { "command": "npx", "args": ["-y", "subdrop", "mcp"] } }
+  "mcpServers": { "subdrop": { "command": "npx", "args": ["-y", "github:woocheol33/subdrop", "mcp"] } }
 }

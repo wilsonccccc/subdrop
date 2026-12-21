@@ -6,13 +6,13 @@
 
 ```bash
 # 로컬 학습 플레이어 열기 (http://127.0.0.1:8830)
-npx subdrop open
+npx -y github:woocheol33/subdrop open
 
 # 또는 자막·대본 파일만 바로 추출
-npx subdrop get '<링크-또는-파일>' -o ./out
+npx -y github:woocheol33/subdrop get '<링크-또는-파일>' -o ./out
 ```
 
-실행하면 `http://127.0.0.1:8830`에서 NASA 공공저작물 샘플이 바로 열린 학습 화면으로 시작해요. `subdrop` 안에는 **AI SDK나 API 키가 전혀 없으며**, 번역·요약·Q&A·퀴즈·모션 설명 영상은 `npx -y subdrop@latest setup`으로 내 Claude(MCP)를 연결해 사용합니다.
+실행하면 `http://127.0.0.1:8830`에서 NASA 공공저작물 샘플이 바로 열린 학습 화면으로 시작해요. `subdrop` 안에는 **AI SDK나 API 키가 전혀 없으며**, 번역·요약·Q&A·퀴즈·모션 설명 영상은 `npx -y github:woocheol33/subdrop setup`으로 내 Claude(MCP)를 연결해 사용합니다.
 
 ## CLI 명령
 

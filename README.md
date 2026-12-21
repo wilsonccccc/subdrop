@@ -2,7 +2,7 @@
 
 **Every English-only video. In your language. All of it.**
 
-[![npm](https://img.shields.io/npm/v/subdrop?label=npm&color=cb3837)](https://www.npmjs.com/package/subdrop) [![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
+[![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
 
 *AI experts kept talking in English only, and I wanted to listen in Korean — so I built this. — UCHAL*
 
@@ -44,9 +44,9 @@ If this saved your brain a few rewind loops, toss a ⭐!
 translate this video into Japanese: 'https://www.youtube.com/watch?v=4dbeEN12S-U'
 ```
 
-3. Open `npx subdrop open` (`npm start` from source) and study with bilingual subtitles right below the video.
+3. Open `npx -y github:woocheol33/subdrop open` (`npm start` from source) and study with bilingual subtitles right below the video.
 
-> Files only without a browser: `npx subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
+> Files only without a browser: `npx -y github:woocheol33/subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
 
 <details>
 <summary>Screenshots (study, setup, mobile)</summary>
@@ -69,13 +69,11 @@ Needs **Node.js `22.13+`**, **`ffmpeg`**, **`yt-dlp`**, and your own **Claude or
 # macOS
 brew install ffmpeg yt-dlp
 
-# Run from source today (after npm publish: `npx subdrop open`)
-git clone https://github.com/woocheol33/subdrop.git
-cd subdrop
-npm ci && npm run build && npm start
+# Run straight from GitHub
+npx -y github:woocheol33/subdrop open
 
 # Check setup
-npx subdrop doctor
+npx -y github:woocheol33/subdrop doctor
 ```
 
 ### Connect Claude or GPT (Codex)
@@ -84,13 +82,13 @@ Supports `--dry-run` preview and `--uninstall` removal.
 
 | Client | Command |
 | --- | --- |
-| **Claude Desktop** | `npx -y subdrop@latest setup` |
-| **Claude Code** | `npx -y subdrop@latest setup --client claude-code` |
-| **Codex (GPT)** | `npx -y subdrop@latest setup --client codex` |
-| **Cursor** | `npx -y subdrop@latest setup --client cursor` |
+| **Claude Desktop** | `npx -y github:woocheol33/subdrop setup` |
+| **Claude Code** | `npx -y github:woocheol33/subdrop setup --client claude-code` |
+| **Codex (GPT)** | `npx -y github:woocheol33/subdrop setup --client codex` |
+| **Cursor** | `npx -y github:woocheol33/subdrop setup --client cursor` |
 
 - Claude Code plugin: `claude plugin marketplace add woocheol33/subdrop` → `claude plugin install subdrop@subdrop`
-- MCP Registry: `io.github.woocheol33/subdrop` *(before npm publish: `npx -y github:woocheol33/subdrop mcp`)*
+- MCP Registry: `io.github.woocheol33/subdrop` *(run directly: `npx -y github:woocheol33/subdrop mcp`)*
 
 ---
 
@@ -147,7 +145,7 @@ A. Nope — personal, local study on your own computer only. No public services,
 A. You're responsible for rights to any link or file you feed in. Personal-study links stay preview-only; burn-in MP4 and MP3 exports are locked (`403`) server-side unless the footage is yours or licensed/CC/public domain.
 
 **Q. Why Node 22.13+?**
-A. Built-in `node:sqlite`, zero native build headaches. *(Images under `docs/` stay out of the npm tarball — view them on GitHub.)*
+A. Built-in `node:sqlite`, zero native build headaches.
 
 ---
 
@@ -155,7 +153,7 @@ A. Built-in `node:sqlite`, zero native build headaches. *(Images under `docs/` s
 
 > **Personal use only:** `subdrop` is a personal, local study tool. Use it on your own computer for your own study. Not for running a public service, redistributing videos/subtitles, or bulk/commercial use. *(Code is MIT licensed; this note is about content rights, not a license change. No hosted or public demo service.)*
 
-- **Local privacy:** `127.0.0.1` only, per-install token (`~/.subdrop/token`, `0600`), zero accounts, zero telemetry, zero API keys stored. Remove everything with `rm -rf ~/.subdrop` and `npx -y subdrop@latest setup --uninstall`.
+- **Local privacy:** `127.0.0.1` only, per-install token (`~/.subdrop/token`, `0600`), zero accounts, zero telemetry, zero API keys stored. Remove everything with `rm -rf ~/.subdrop` and `npx -y github:woocheol33/subdrop setup --uninstall`.
 - **Traffic:** `subdrop` sends nothing to AI vendors. Only cues you ask your Claude/GPT to translate leave via that client. Study pages embed YouTube and load thumbnails from Google; `yt-dlp` contacts the link you paste.
 - **Not affiliated / AS IS:** Not affiliated with or endorsed by YouTube/Google, Anthropic, OpenAI, or NASA. Provided **AS IS**; not legal advice. Hero GIF & demo video use CC BY footage (`Palisade Research`, `4dbeEN12S-U`) with attribution; bundled offline sample is NASA public domain. See [docs/LEGAL.md](docs/LEGAL.md) and [SECURITY.md](SECURITY.md).
 

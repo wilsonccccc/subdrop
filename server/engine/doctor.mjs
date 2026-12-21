@@ -108,9 +108,9 @@ export async function runDoctorChecks(dataDir, { lang = 'en' } = {}) {
     name: isKo ? 'Claude 연결 (선택: 번역·요약·모션)' : 'Claude CLI (optional: translate, summarize, motion)',
     status: claudeVer.ok ? 'ok' : 'warn',
     detail: claudeVer.ok
-      ? `${claudeVer.out} · ${isKo ? 'MCP 연결: npx subdrop setup' : 'Connect MCP: npx subdrop setup'}`
+      ? `${claudeVer.out} · ${isKo ? 'MCP 연결: npx -y github:woocheol33/subdrop setup' : 'Connect MCP: npx -y github:woocheol33/subdrop setup'}`
       : (isKo ? '미설치 (번역·요약·모션은 내 Claude가 MCP로 처리해요)' : 'not found (optional — connect Claude via MCP for translation & summary)'),
-    install: claudeVer.ok ? '' : 'npm install -g @anthropic-ai/claude-code && npx subdrop setup',
+    install: claudeVer.ok ? '' : 'npm install -g @anthropic-ai/claude-code && npx -y github:woocheol33/subdrop setup',
   });
 
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });

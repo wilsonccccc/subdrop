@@ -2,7 +2,7 @@
 
 **영어로만 된 영상, 전부 한국어로 만들어버리겠다.**
 
-[![npm](https://img.shields.io/npm/v/subdrop?label=npm&color=cb3837)](https://www.npmjs.com/package/subdrop) [![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
+[![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
 
 *AI 전문가들은 영어로만 떠들고, 저는 한국어로 듣고 싶어서 만들었습니다. — UCHAL*
 
@@ -44,9 +44,9 @@
 이 영상 한국어 자막으로 번역해줘: 'https://www.youtube.com/watch?v=4dbeEN12S-U'
 ```
 
-3. `npx subdrop open`(소스 실행 시 `npm start`)을 열면 영상 아래 두 줄 자막으로 바로 공부할 수 있어요.
+3. `npx -y github:woocheol33/subdrop open`(소스 실행 시 `npm start`)을 열면 영상 아래 두 줄 자막으로 바로 공부할 수 있어요.
 
-> 브라우저 없이 자막 파일만 뽑기: `npx subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
+> 브라우저 없이 자막 파일만 뽑기: `npx -y github:woocheol33/subdrop get 'https://www.youtube.com/watch?v=IwZVXmQdX1E' -o ./out`
 
 <details>
 <summary>화면 미리보기 (학습 · 설정 · 모바일)</summary>
@@ -69,13 +69,11 @@
 # macOS 한 줄 설치
 brew install ffmpeg yt-dlp
 
-# 실행 (지금은 소스에서; npm 배포 후에는 `npx subdrop open`)
-git clone https://github.com/woocheol33/subdrop.git
-cd subdrop
-npm ci && npm run build && npm start
+# 실행 (깃허브에서 바로 받아 실행)
+npx -y github:woocheol33/subdrop open
 
 # 환경 점검
-npx subdrop doctor --lang ko
+npx -y github:woocheol33/subdrop doctor --lang ko
 ```
 
 ### 내 Claude나 GPT(Codex)를 연결
@@ -84,13 +82,13 @@ npx subdrop doctor --lang ko
 
 | 클라이언트 | 명령어 |
 | --- | --- |
-| **Claude Desktop** | `npx -y subdrop@latest setup` |
-| **Claude Code** | `npx -y subdrop@latest setup --client claude-code` |
-| **Codex (GPT)** | `npx -y subdrop@latest setup --client codex` |
-| **Cursor** | `npx -y subdrop@latest setup --client cursor` |
+| **Claude Desktop** | `npx -y github:woocheol33/subdrop setup` |
+| **Claude Code** | `npx -y github:woocheol33/subdrop setup --client claude-code` |
+| **Codex (GPT)** | `npx -y github:woocheol33/subdrop setup --client codex` |
+| **Cursor** | `npx -y github:woocheol33/subdrop setup --client cursor` |
 
 - Claude Code 플러그인: `claude plugin marketplace add woocheol33/subdrop` → `claude plugin install subdrop@subdrop`
-- MCP Registry: `io.github.woocheol33/subdrop` *(배포 전: `npx -y github:woocheol33/subdrop mcp`)*
+- MCP Registry: `io.github.woocheol33/subdrop` *(직접 실행: `npx -y github:woocheol33/subdrop mcp`)*
 
 ---
 
@@ -153,7 +151,7 @@ A. 안 돼요. 내 컴퓨터에서 혼자 공부하는 개인용 도구예요. �
 A. 붙여 넣는 링크와 파일 권리는 본인 책임이에요. 개인 공부용은 미리보기 전용이고, 자막 MP4·MP3 내보내기는 내 영상이나 허락/CC/공공저작물에서만 열립니다(`403` 서버 잠금).
 
 **Q. 왜 Node 22.13+ 인가요?**
-A. 별도 빌드 없이 내장 `node:sqlite`를 쓰려고요. *(npm 배포본에는 `docs/` 이미지를 빼서 가볍게 만들었어요. 미리보기는 GitHub에서 봐 주세요.)*
+A. 별도 빌드 없이 내장 `node:sqlite`를 쓰려고요.
 
 ---
 
@@ -161,7 +159,7 @@ A. 별도 빌드 없이 내장 `node:sqlite`를 쓰려고요. *(npm 배포본에
 
 > **개인 학습 전용 안내:** `subdrop`은 내 컴퓨터에서 혼자 공부하기 위한 개인용 로컬 도구입니다. 공개 서비스 운영, 영상·자막 재배포, 대량·상업적 용도로는 사용하지 마세요. *(소스 코드는 MIT 라이선스이며, 이 문구는 라이선스 변경이 아니라 콘텐츠 권리 안내입니다. 호스팅·공개 데모 서비스는 없습니다.)*
 
-- **로컬 보호:** `127.0.0.1` 전용, 설치별 토큰(`~/.subdrop/token`, `0600`), 회원가입·텔레메트리·API 키 저장 없음. 완전 삭제: `rm -rf ~/.subdrop` 및 `npx -y subdrop@latest setup --uninstall`.
+- **로컬 보호:** `127.0.0.1` 전용, 설치별 토큰(`~/.subdrop/token`, `0600`), 회원가입·텔레메트리·API 키 저장 없음. 완전 삭제: `rm -rf ~/.subdrop` 및 `npx -y github:woocheol33/subdrop setup --uninstall`.
 - **외부 접속:** `subdrop`은 AI 서버로 데이터를 보내지 않습니다. 내 Claude/GPT에 요청한 자막만 해당 클라이언트가 전송하며, 학습 화면을 열면 YouTube 플레이어와 썸네일이 Google 서버에서 로드됩니다. `yt-dlp`는 붙여 넣은 사이트에 접속합니다.
 - **비제휴 · 면책:** YouTube/Google, Anthropic, OpenAI, NASA와 제휴·후원 관계가 없으며 보증 없이 **있는 그대로(AS IS)** 제공됩니다(법률 자문 아님). 히어로 GIF·데모 영상은 CC BY(`Palisade Research`, `4dbeEN12S-U`)를 출처 표기와 함께 사용하며, 내장 오프라인 샘플은 NASA 공공저작물입니다. 자세한 내용은 [docs/LEGAL.md](docs/LEGAL.md), [SECURITY.ko.md](SECURITY.ko.md).
 
