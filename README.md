@@ -4,7 +4,7 @@
 
 **영어로만 된 영상, 전부 한국어로 만들어버리겠다.**
 
-[![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json) [![subdrop on Glama](https://glama.ai/mcp/servers/woocheol33/subdrop/badges/score.svg)](https://glama.ai/mcp/servers/woocheol33/subdrop)
+[![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![subdrop on Glama](https://glama.ai/mcp/servers/woocheol33/subdrop/badges/score.svg)](https://glama.ai/mcp/servers/woocheol33/subdrop)
 
 *AI 전문가들은 영어로만 떠들고, 저는 한국어로 듣고 싶어서 만들었습니다. — UCHAL*
 
@@ -130,7 +130,7 @@ npx -y github:woocheol33/subdrop doctor --lang ko
 | **Cursor** | `npx -y github:woocheol33/subdrop setup --client cursor` |
 
 - Claude Code 플러그인: `claude plugin marketplace add woocheol33/subdrop` → `claude plugin install subdrop@subdrop`
-- MCP Registry: `io.github.woocheol33/subdrop` *(직접 실행: `npx -y github:woocheol33/subdrop mcp`)*
+- MCP 서버 직접 실행: `npx -y github:woocheol33/subdrop mcp`
 
 ---
 
