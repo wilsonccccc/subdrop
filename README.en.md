@@ -2,7 +2,7 @@
 
 **Every English-only video. In your language. All of it.**
 
-[![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json)
+[![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![MCP Registry](https://img.shields.io/badge/MCP-io.github.woocheol33%2Fsubdrop-FF5A36.svg)](server.json) [![subdrop on Glama](https://glama.ai/mcp/servers/woocheol33/subdrop/badges/score.svg)](https://glama.ai/mcp/servers/woocheol33/subdrop)
 
 *AI experts kept talking in English only, and I wanted to listen in Korean — so I built this. — UCHAL*
 
