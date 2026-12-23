@@ -97,9 +97,6 @@ export function execCmd(cmd, args, { cwd, env, signal, timeoutMs = 600000 } = {}
 
 function ytdlpBaseArgs(cfg) {
   const args = ['--no-warnings', '--no-playlist'];
-  if (cfg.ytdlpCookiesFromBrowser) {
-    args.push('--cookies-from-browser', cfg.ytdlpCookiesFromBrowser);
-  }
   return args;
 }
 

@@ -1,6 +1,6 @@
 # Multi-language speech -> sentence-level transcript with word timestamps.
 # Supports mlx-whisper (Apple Silicon), faster-whisper (Linux/CPU), whisper.cpp (env-only),
-# openai-stt, and mock mode. Binary and model paths come strictly from environment variables.
+# and mock mode. Runs locally only; no remote speech API. Binary and model paths come strictly from environment variables.
 import sys
 import json
 import re
@@ -135,42 +135,6 @@ def transcribe_whisper_cpp(chunk_wav):
         return words, det
 
 
-def transcribe_openai_stt(chunk_wav):
-    import urllib.request
-    import uuid
-    base = (os.environ.get("OPENAI_STT_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
-    api_key = (os.environ.get("OPENAI_STT_API_KEY") or os.environ.get("OPENAI_API_KEY") or "").strip()
-    stt_model = os.environ.get("WHISPER_MODEL") or "whisper-1"
-    if "mlx-community" in stt_model:
-        stt_model = "whisper-1"
-    boundary = f"----subdrop-{uuid.uuid4().hex}"
-    fields = [("model", stt_model), ("response_format", "verbose_json"), ("timestamp_granularities[]", "word")]
-    if source_lang and source_lang != "auto":
-        fields.append(("language", source_lang))
-    body = bytearray()
-    for name, val in fields:
-        body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{val}\r\n'.encode("utf-8"))
-    with open(chunk_wav, "rb") as f:
-        wav_bytes = f.read()
-    body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode("utf-8"))
-    body.extend(wav_bytes)
-    body.extend(f"\r\n--{boundary}--\r\n".encode("utf-8"))
-    headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(f"{base}/audio/transcriptions", data=bytes(body), headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=180) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    det = (data.get("language") or source_lang or "en").lower()
-    raw_words = data.get("words") or []
-    words = [
-        {"word": (f" {w['word'].strip()}" if i else w["word"].strip()), "start": float(w.get("start", 0.0)), "end": float(w.get("end", 0.0))}
-        for i, w in enumerate(raw_words)
-        if (w.get("word") or "").strip()
-    ]
-    return words, det
-
-
 def transcribe_mock():
     if source_lang == "ko":
         sample_words = [
@@ -196,8 +160,6 @@ def run_chunk(chosen, chunk_wav):
         return transcribe_mock()
     if chosen in ("whisper-cpp", "whisper.cpp"):
         return transcribe_whisper_cpp(chunk_wav)
-    if chosen in ("openai-stt", "openai"):
-        return transcribe_openai_stt(chunk_wav)
     if chosen == "mlx":
         try:
             return transcribe_mlx(chunk_wav)

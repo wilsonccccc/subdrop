@@ -1,6 +1,6 @@
 # Multi-stage Dockerfile for subdrop (VERIFY A10)
 # NOTE: App server only — no Claude CLI and no Chromium/MP4/PDF export inside this image.
-# Configure an API key (Anthropic/OpenAI/Gemini) or Ollama URL when running in Docker.
+# No AI API keys are used or accepted. Connect your own Claude or Codex over MCP.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

@@ -152,7 +152,6 @@ export function getServerConfig() {
     claudeModel: process.env.CLAUDE_MODEL || 'sonnet',
     whisperModel: process.env.WHISPER_MODEL || (process.platform === 'darwin' && process.arch === 'arm64' ? 'mlx-community/whisper-small-mlx' : 'small'),
     whisperProvider: process.env.WHISPER_PROVIDER || 'auto',
-    ytdlpCookiesFromBrowser: process.env.YT_DLP_COOKIES_FROM_BROWSER || '',
     ...getBinaryPaths(),
   };
 }

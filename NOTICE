@@ -21,3 +21,9 @@ Public-domain sample media:
 - fixtures/seed_orbital/* and local NASA sample clip:
   Video: NASA (public domain), https://www.youtube.com/watch?v=IwZVXmQdX1E
   No NASA insignia or endorsement is implied.
+
+Creative Commons footage shown in documentation (README images, hero GIF, demo video):
+- "Ex-OpenAI Researcher: Superhuman AI is 0-4 Years Away" by Palisade Research
+  https://www.youtube.com/watch?v=4dbeEN12S-U
+  License: Creative Commons Attribution, https://creativecommons.org/licenses/by/3.0/
+  Changes: excerpted; subtitles and the subdrop interface added. No endorsement implied.
