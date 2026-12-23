@@ -2,6 +2,8 @@
 
 **Every English-only video. In your language. All of it.**
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-woocheol33-subdrop-41663177/badge.svg)](https://www.tensorblock.co/mcp/servers/github-woocheol33-subdrop-41663177)
+
 [![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![subdrop on Glama](https://glama.ai/mcp/servers/woocheol33/subdrop/badges/score.svg)](https://glama.ai/mcp/servers/woocheol33/subdrop)
 
 *AI experts kept talking in English only, and I wanted to listen in Korean — so I built this. — UCHAL*

@@ -4,6 +4,8 @@
 
 **영어로만 된 영상, 전부 한국어로 만들어버리겠다.**
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-woocheol33-subdrop-41663177/badge.svg)](https://www.tensorblock.co/mcp/servers/github-woocheol33-subdrop-41663177)
+
 [![GitHub stars](https://img.shields.io/github/stars/woocheol33/subdrop?style=social)](https://github.com/woocheol33/subdrop/stargazers) [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE) [![subdrop on Glama](https://glama.ai/mcp/servers/woocheol33/subdrop/badges/score.svg)](https://glama.ai/mcp/servers/woocheol33/subdrop)
 
 *AI 전문가들은 영어로만 떠들고, 저는 한국어로 듣고 싶어서 만들었습니다. — UCHAL*
